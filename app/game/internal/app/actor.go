@@ -11,7 +11,9 @@ import (
 	"github.com/godyy/ggs/internal/infra/actor/persist"
 	pbs2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2s"
 	"github.com/godyy/ggs/internal/infra/actor/service"
+	gactorMetrics "github.com/godyy/ggskit/infra/actor/metrics"
 	"github.com/godyy/ggskit/infra/cluster"
+	ggprom "github.com/godyy/ggskit/infra/monitor/prometheus"
 	pkgerrors "github.com/pkg/errors"
 	"go.uber.org/zap"
 )
@@ -59,6 +61,19 @@ func (a *app) startActor() error {
 	a.actorRouter.SetNodes([]*cluster.Node{
 		selfNode(""),
 	}, true)
+
+	// 启用指标采集时初始化采集器, 复用同一注册表暴露 /metrics.
+	if a.config.EnableMetrics {
+		a.actorMetrics, err = gactorMetrics.New(&gactorMetrics.Config{
+			Registry: ggprom.NewRegistry(),
+			CategoryLabeler: func(category gactor.ActorCategory) string {
+				return actor.Category(category).String()
+			},
+		})
+		if err != nil {
+			return pkgerrors.WithMessage(err, "new actor metrics")
+		}
+	}
 
 	serviceCfg := &service.ServiceConfig{
 		NodeId:         selfNodeID,
@@ -168,7 +183,11 @@ func (a *app) GetTimeSystem() gactor.TimeSystem {
 
 // GetMonitor 获取监控器.
 func (a *app) GetMonitor() gactor.ServiceMonitor {
-	return nil
+	// 未启用指标采集时返回 nil, 避免无意义的上报开销.
+	if a.actorMetrics == nil {
+		return nil
+	}
+	return a.actorMetrics
 }
 
 // Send2Node 发送字节数据 b 到 nodeId 指定的节点.

@@ -21,7 +21,11 @@ func (a *app) startHttp() {
 
 	mux := http.NewServeMux()
 	a.registerHttpProbe(mux)
-        a.registerMigrationHTTP(mux)
+	a.registerMigrationHTTP(mux)
+	if a.config.EnableMetrics {
+		// 注册 Prometheus 指标路由.
+		monitor.RegisterMetricsHttp(mux, a.actorMetrics.Registry(), "")
+	}
 	if a.config.EnablePProf {
 		monitor.RegisterPProfHttp(mux, "")
 	}

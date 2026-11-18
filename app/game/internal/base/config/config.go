@@ -37,6 +37,9 @@ type Config struct {
 	// EnablePProf 是否启用pprof.
 	EnablePProf bool
 
+	// EnableMetrics 是否启用 Prometheus 指标采集与 /metrics 暴露.
+	EnableMetrics bool
+
 	// Log 日志配置
 	Log *logger.Config
 

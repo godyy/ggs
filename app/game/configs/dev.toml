@@ -4,6 +4,9 @@ HttpPort = 8888
 # 是否启用PProf
 EnablePProf = false
 
+# 是否启用 Prometheus 指标采集与 /metrics 暴露
+EnableMetrics = true
+
 [Cluster]
 Port = 20002 # 集群端口
 

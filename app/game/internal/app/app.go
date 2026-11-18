@@ -18,6 +18,7 @@ import (
 	"github.com/godyy/ggskit/base/db/mongo"
 	"github.com/godyy/ggskit/base/db/redis"
 	"github.com/godyy/ggskit/base/flags"
+	gactorMetrics "github.com/godyy/ggskit/infra/actor/metrics"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/infra/mongobd"
 	pkgerrors "github.com/pkg/errors"
@@ -36,14 +37,15 @@ type app struct {
 
 	cluster *cluster.Service // cluster.
 
-	actorCodec       *actor.Codec          // actor编解码
-	actorRegistry    gactor.ActorRegistry  // actor 注册表
-	actorServerStore *actor.ServerStore    // actor 所属服务器存储
-	actorRouter      *actor.Router         // actor 节点路由
-	actorService     *actor.Service        // actor 服务
-	migrationStore   *actor.MigrationStore // worker 状态与会话快照存储
-	readinessStop    chan struct{}         // 关闭 worker 存活续期协程
-	workerInstanceID string                // 当前 worker 进程实例 ID
+	actorCodec       *actor.Codec           // actor编解码
+	actorRegistry    gactor.ActorRegistry   // actor 注册表
+	actorServerStore *actor.ServerStore     // actor 所属服务器存储
+	actorRouter      *actor.Router          // actor 节点路由
+	actorService     *actor.Service         // actor 服务
+	actorMetrics     *gactorMetrics.Metrics // actor 指标采集器
+	migrationStore   *actor.MigrationStore  // worker 状态与会话快照存储
+	readinessStop    chan struct{}          // 关闭 worker 存活续期协程
+	workerInstanceID string                 // 当前 worker 进程实例 ID
 
 	httpServer *http.Server // http 服务
 }
