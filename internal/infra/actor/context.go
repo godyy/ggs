@@ -70,7 +70,10 @@ func (ctx ContextSugared) Decode() (protocol.PID, proto.Message, error) {
 
 // Reply
 func (ctx ContextSugared) Reply(msg proto.Message) error {
-	return contextSugarUtil.Reply(ctx.Context, msg)
+	err := contextSugarUtil.Reply(ctx.Context, msg)
+	// 回复即视为请求处理完成, 在此采集请求指标(请求量与处理耗时).
+	observeRequest(ctx.Context)
+	return err
 }
 
 // RPCWithDeadline

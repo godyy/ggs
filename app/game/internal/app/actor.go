@@ -11,6 +11,7 @@ import (
 	"github.com/godyy/ggs/internal/infra/actor/persist"
 	pbs2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2s"
 	"github.com/godyy/ggs/internal/infra/actor/service"
+	"github.com/godyy/ggs/internal/infra/monitor"
 	gactorMetrics "github.com/godyy/ggskit/infra/actor/metrics"
 	"github.com/godyy/ggskit/infra/cluster"
 	ggprom "github.com/godyy/ggskit/infra/monitor/prometheus"
@@ -49,23 +50,12 @@ func (a *app) startActor() error {
 		return pkgerrors.WithMessage(err, "new actor server store")
 	}
 
-	// 初始化 Actor；Player 会通过 ServerStore 取得其所属区服。
-	actor.Init(&actor.InitConfig{
-		Persist:           &persist.InitConfig{BD: a.mongobd},
-		DB:                a.env.DB(),
-		AsyncSaveCallback: a.actorAsyncSaveCallback,
-		MigrationStore:    a.migrationStore,
-		ServerStore:       a.actorServerStore,
-	})
-	a.actorRouter = actor.NewRouter(actor.RouterConfig{ServerStore: a.actorServerStore})
-	a.actorRouter.SetNodes([]*cluster.Node{
-		selfNode(""),
-	}, true)
-
 	// 启用指标采集时初始化采集器, 复用同一注册表暴露 /metrics.
+	var requestObserver actor.RequestObserver
 	if a.config.EnableMetrics {
+		registry := ggprom.NewRegistry()
 		a.actorMetrics, err = gactorMetrics.New(&gactorMetrics.Config{
-			Registry: ggprom.NewRegistry(),
+			Registry: registry,
 			CategoryLabeler: func(category gactor.ActorCategory) string {
 				return actor.Category(category).String()
 			},
@@ -73,7 +63,28 @@ func (a *app) startActor() error {
 		if err != nil {
 			return pkgerrors.WithMessage(err, "new actor metrics")
 		}
+
+		// 请求指标采集器, 按请求类别(req/rpc)与消息类型统计请求量与处理耗时.
+		requestMetrics, reqErr := monitor.NewRequestMetrics(registry)
+		if reqErr != nil {
+			return pkgerrors.WithMessage(reqErr, "new request metrics")
+		}
+		requestObserver = requestMetrics.Observe
 	}
+
+	// 初始化 Actor；Player 会通过 ServerStore 取得其所属区服。
+	actor.Init(&actor.InitConfig{
+		Persist:           &persist.InitConfig{BD: a.mongobd},
+		DB:                a.env.DB(),
+		AsyncSaveCallback: a.actorAsyncSaveCallback,
+		MigrationStore:    a.migrationStore,
+		ServerStore:       a.actorServerStore,
+		RequestObserver:   requestObserver,
+	})
+	a.actorRouter = actor.NewRouter(actor.RouterConfig{ServerStore: a.actorServerStore})
+	a.actorRouter.SetNodes([]*cluster.Node{
+		selfNode(""),
+	}, true)
 
 	serviceCfg := &service.ServiceConfig{
 		NodeId:         selfNodeID,

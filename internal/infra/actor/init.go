@@ -17,6 +17,7 @@ type InitConfig struct {
 	ActorSaveDelay    time.Duration       // actor 保存延迟
 	MigrationStore    *MigrationStore     // 迁移快照存储
 	ServerStore       *ServerStore        // Player 稳定区服归属存储
+	RequestObserver   RequestObserver     // 请求指标观察者, 为 nil 时不采集
 }
 
 var (
@@ -39,6 +40,7 @@ func Init(cfg *InitConfig) {
 	actorSaveDelay = cfg.ActorSaveDelay
 	migrationStore = cfg.MigrationStore
 	serverStore = cfg.ServerStore
+	requestObserver = cfg.RequestObserver
 	actorSugarUtil = actor.NewActorSugarUtil(ProtoRegistry)
 	contextSugarUtil = actor.NewContextSugarUtil(ProtoRegistry)
 	initialized = true
