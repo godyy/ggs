@@ -26,7 +26,7 @@ func NewClient(cfg *ClientConfig) *iactor.Client {
 			DefRequestTimeout: time.Second * 10,
 			Handler:           cfg.Handler,
 		},
-		Logger: logger.Get(),
+		Logger: logger.GetFramework(),
 	}
 	if env.Get().Debug() {
 		clientCfg.Core.DefCtxTimeout = time.Hour * 1

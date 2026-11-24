@@ -1,10 +1,10 @@
 package config
 
 import (
+	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggskit/base/config"
 	"github.com/godyy/ggskit/base/db/mongo"
 	"github.com/godyy/ggskit/base/db/redis"
-	"github.com/godyy/ggskit/base/logger"
 	"github.com/godyy/ggskit/infra/cluster"
 	pkgerrors "github.com/pkg/errors"
 )

@@ -28,7 +28,7 @@ func (a *app) startCluster() error {
 		Self:           node,
 		CenterListener: a,
 		Handler:        a,
-		Logger:         logger.Get(),
+		Logger:         logger.GetFramework(),
 	}
 	if Env().Debug() {
 		clusterCfg.DefCtxTimeout = time.Hour * 1

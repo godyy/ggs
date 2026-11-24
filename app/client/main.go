@@ -17,11 +17,14 @@ func main() {
 	flags.Parse()
 
 	// 初始化 logger
-	logger.Init(&baselogger.Config{
-		Level:       glog.DebugLevel,
-		Caller:      true,
-		Development: true,
-		EnableStd:   true,
+	logger.Init(&logger.Config{
+		Config: baselogger.Config{
+			Level:       glog.DebugLevel,
+			Caller:      true,
+			Development: true,
+			EnableStd:   true,
+		},
+		FrameworkLevel: glog.DebugLevel,
 	})
 
 	mode := mode.CreateMode(conf.Mode)

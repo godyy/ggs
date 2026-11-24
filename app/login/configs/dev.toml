@@ -43,6 +43,7 @@ MaxConnecting = 10
 # 日志配置
 [Log]
 Level = "debug"
+FrameworkLevel = "info"  # 底层框架(gactor/gcluster)日志等级, 可独立设置
 Caller = true
 CallerSkip = 0
 # Development = true

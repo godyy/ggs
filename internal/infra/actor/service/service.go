@@ -54,7 +54,7 @@ func NewClientService(cfg *ServiceConfig) (*iactor.Service, error) {
 			Handler:   cfg.Handler,
 			Migration: cfg.Migration,
 		},
-		Logger:        logger.Get(),
+		Logger:        logger.GetFramework(),
 		ProtoRegistry: iactor.ProtoRegistry,
 	}
 	if env.Get().Debug() {
@@ -84,7 +84,7 @@ func NewInternalService(cfg *ServiceConfig) (*iactor.Service, error) {
 			Handler:   cfg.Handler,
 			Migration: cfg.Migration,
 		},
-		Logger:        logger.Get(),
+		Logger:        logger.GetFramework(),
 		ProtoRegistry: iactor.ProtoRegistry,
 	}
 	if env.Get().Debug() {
@@ -121,7 +121,7 @@ func NewOneWayService(cfg *ServiceConfig) (*iactor.Service, error) {
 			MaxRTT:  maxRTT,
 			Handler: cfg.Handler,
 		},
-		Logger:        logger.Get(),
+		Logger:        logger.GetFramework(),
 		ProtoRegistry: iactor.ProtoRegistry,
 	}
 	if env.Get().Debug() {
