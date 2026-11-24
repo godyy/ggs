@@ -5,10 +5,10 @@ go 1.25.0
 require (
 	github.com/chzyer/readline v1.5.1
 	github.com/gin-gonic/gin v1.12.0
-	github.com/godyy/gactor v0.4.18
+	github.com/godyy/gactor v0.4.20
 	github.com/godyy/gevent v0.1.3
 	github.com/godyy/gexcels v0.5.2
-	github.com/godyy/ggskit v0.2.18
+	github.com/godyy/ggskit v0.2.20
 	github.com/godyy/glog v0.1.2
 	github.com/godyy/gtimewheel v0.3.0
 	github.com/godyy/gutils v0.0.8
@@ -98,6 +98,3 @@ require (
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-// 临时: 本地联调 ggskit, ggskit 发布新版本后移除该 replace 并锁定正式版本.
-replace github.com/godyy/ggskit => ../ggskit

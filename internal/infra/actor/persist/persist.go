@@ -134,13 +134,15 @@ func AsyncSaveModel(a actor.ActorWithModel, cb AsyncSaveModelFunc) (err error) {
 		SetFilter(m.GetFilter()).
 		SetUpdate(bson.Raw(update)).
 		SetUpsert(upsert)
+	// 后台回调在 mongobd 消费 goroutine 执行, 此处(Actor goroutine)提前派生带 trace_id 的日志实例, 避免跨 goroutine 读取 ambient.
+	l := actor.ActorLogWithTraceID(logger.Get(), a.GetActor())
 	return bd.Add(m.GetHashKey(), op, func(o mongobd.Op) {
 		if o.Err() == nil {
 			cb(uid, nil)
 			return
 		}
 
-		logger.Get().ErrorFields("persist op async exec failed",
+		l.ErrorFields("persist op async exec failed",
 			zap.Uint16("category", uid.Category),
 			zap.Int64("id", uid.ID),
 			zap.NamedError("error", o.Err()),
@@ -153,6 +155,11 @@ func AsyncSaveModel(a actor.ActorWithModel, cb AsyncSaveModelFunc) (err error) {
 // ActorSaveWithTimer 可结合定时器实现持久化的Actor.
 type ActorSaveWithTimer interface {
 	actor.ActorWithModel
+
+	// StartTimer 启动定时器.
+	// 由项目侧语法糖实现, 回调触发时会注入新的 root traceId.
+	StartTimer(d time.Duration, periodic bool, cb gactor.ActorTimerFunc, cbctx any) gactor.TimerId
+
 	SaveTimerId() gactor.TimerId
 	SetSaveTimerId(gactor.TimerId)
 }
@@ -178,7 +185,8 @@ func startSaveTimer(a ActorSaveWithTimer, delay time.Duration, callback AsyncSav
 		return
 	}
 
-	timerId := a.GetActor().StartTimer(delay, false, onSaveTimer, cbctxSaveTimer(callback))
+	// 走语法糖 StartTimer, 保证定时器回调触发时注入新的 root traceId.
+	timerId := a.StartTimer(delay, false, onSaveTimer, cbctxSaveTimer(callback))
 	a.SetSaveTimerId(timerId)
 }
 
@@ -195,7 +203,7 @@ func onSaveTimer(args gactor.ActorTimerArgs) {
 
 	if err := AsyncSaveModel(a, cb); err != nil {
 		uid := a.GetActor().ActorUID()
-		logger.Get().ErrorFields("persist async failed",
+		actor.ActorLogWithTraceID(logger.Get(), args.Actor).ErrorFields("persist async failed",
 			zap.Uint16("category", uid.Category),
 			zap.Int64("id", uid.ID),
 			zap.NamedError("error", err),

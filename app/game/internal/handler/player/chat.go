@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/godyy/ggs/app/game/internal/systems"
-	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/actors"
@@ -92,7 +91,7 @@ func handleChatHistory(ctx *actor.Context, req *pbc2s.ChatHistoryReq) error {
 		RoomId:    req.RoomId,
 		LastMsgId: req.LastMsgId,
 	}, onAsyncChatHistoryCallback, nil, 5*time.Second); err != nil {
-		logger.Get().Errorf("[handleChatHistory] player %d async get room %d history failed, err: %v", p.ID(), req.RoomId, err)
+		actor.CtxLog(ctx).Errorf("[handleChatHistory] player %d async get room %d history failed, err: %v", p.ID(), req.RoomId, err)
 		return actor.WithPbError(pbcommon.ErrCode_ECInternalError)
 	}
 	return nil

@@ -3,7 +3,6 @@ package chat
 import (
 	"github.com/godyy/ggs/app/game/internal/base/cbctxkey"
 	"github.com/godyy/ggs/app/game/internal/systems"
-	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/actors"
 	"github.com/godyy/ggs/internal/infra/actor/handler"
@@ -97,11 +96,11 @@ func onLoadRoom2GetHistory(resp systems.ChatRoomLoadResp) {
 	lastMsgId := actor.CbCtxMust(cc, cbctxkey.LastMsgId)
 
 	if resp.Err != nil {
-		logger.Get().Errorf("[handleChatHistory] player %d, load room %d failed, err: %v", memberId, roomId, resp.Err)
+		actor.CtxLog(cctx).Errorf("[handleChatHistory] player %d, load room %d failed, err: %v", memberId, roomId, resp.Err)
 		return
 	}
 	if err := systems.Chat.CheckChatHistoryPriviledge(resp.Room, memberId); err != nil {
-		logger.Get().Errorf("[handleChatHistory] player %d, check chat history priviledge failed, err: %v", memberId, roomId, err)
+		actor.CtxLog(cctx).Errorf("[handleChatHistory] player %d, check chat history priviledge failed, err: %v", memberId, roomId, err)
 		handler.ReplyErrorAbort(cctx, err)
 		return
 	}

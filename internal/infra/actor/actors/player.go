@@ -8,7 +8,6 @@ import (
 
 	"github.com/godyy/gactor"
 	"github.com/godyy/ggs/internal/base/consts"
-	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/lifecycle"
 	"github.com/godyy/ggs/internal/infra/actor/model/player"
@@ -183,7 +182,7 @@ func (p *Player) onHeartbeatTimer(args gactor.ActorTimerArgs) {
 	if args.TID != p.heartbeatTimerId {
 		return
 	}
-	logger.Get().Debugf("player %d heartbeat timer", p.ID())
+	p.Log().Debugf("player %d heartbeat timer", p.ID())
 	if time.Now().UnixNano()-p.lastHeartbeatTime >= int64(consts.HeartbeatTimeout) {
 		p.SetLogout()
 	}

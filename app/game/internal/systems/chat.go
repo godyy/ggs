@@ -10,7 +10,6 @@ import (
 	"github.com/godyy/gactor"
 	"github.com/godyy/ggs/app/game/internal/app"
 	"github.com/godyy/ggs/app/game/internal/base/cbctxkey"
-	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/actors"
@@ -57,7 +56,7 @@ func (m *chatModule) OnActorStart(mgr *actors.ChatMgr) error {
 // OnActorStop 停机行为.
 func (m *chatModule) OnActorStop(mgr *actors.ChatMgr) {
 	if err := m.saveDirtyRooms(mgr); err != nil {
-		logger.Get().Errorf("[chatModule] save dirty rooms failed, err: %v", err)
+		mgr.Log().Errorf("[chatModule] save dirty rooms failed, err: %v", err)
 	}
 }
 
@@ -183,7 +182,7 @@ func (m *chatModule) onDirtyTimer(args gactor.ActorTimerArgs) {
 	mgr := actor.ToActor[*actors.ChatMgr](args.Actor)
 	mgr.DirtyTimerId = 0
 	if err := m.saveDirtyRooms(mgr); err != nil {
-		logger.Get().Errorf("save dirty rooms failed, err: %v", err)
+		mgr.Log().Errorf("save dirty rooms failed, err: %v", err)
 		mgr.DirtyTimerId = mgr.StartTimer(5*time.Second, false, m.onDirtyTimer, nil)
 	}
 }
@@ -258,7 +257,7 @@ func (m *chatModule) onLoadRoom2SendMsg(resp ChatRoomLoadResp) {
 	cb := actor.CbCtxMust(cc, cbctxkey.Callback).(func(m *actors.ChatMgr, err error))
 
 	if resp.Err != nil {
-		logger.Get().Errorf("[ChatModule.SendMsg] load room async %d failed, from sender %d, %v", params.RoomId, params.SenderId, resp.Err)
+		mgr.Log().Errorf("[ChatModule.SendMsg] load room async %d failed, from sender %d, %v", params.RoomId, params.SenderId, resp.Err)
 		cb(mgr, resp.Err)
 		return
 	}
@@ -326,7 +325,7 @@ func (m *chatModule) PlayerSendMsg(p *actors.Player, roomId int64, content strin
 		cbctxkey.Player, p,
 		cbctxkey.ChatRoomID, roomId,
 	), 5*time.Second); err != nil {
-		logger.Get().Errorf("[chatModule.PlayerSendMsg] player %d, asyncRPC send msg to room %d, %v", p.ID(), roomId, err)
+		p.Log().Errorf("[chatModule.PlayerSendMsg] player %d, asyncRPC send msg to room %d, %v", p.ID(), roomId, err)
 		cb(p, actor.WithPbError(pbcommon.ErrCode_ECInternalError))
 	}
 }
@@ -341,7 +340,7 @@ func (m *chatModule) onAsyncPlayerSendMsg(resp actor.ActorRPCResp) {
 
 	result := actor.NewRPCResult(resp.Reply, resp.Err)
 	if !result.Success() {
-		logger.Get().Errorf("[chatModule.onAsyncPlayerSendMsgCallback] player %d, send msg to room %d, %v", player.ID(), roomId, result.Err())
+		player.Log().Errorf("[chatModule.onAsyncPlayerSendMsgCallback] player %d, send msg to room %d, %v", player.ID(), roomId, result.Err())
 		cb(player, result.Err())
 		return
 	}
@@ -395,7 +394,7 @@ func (m *chatModule) playerDoCreateGroupChatRoom(p *actors.Player, params Player
 		cbctxkey.Callback, cb,
 		cbctxkey.Player, p,
 	), 5*time.Second); err != nil {
-		logger.Get().Errorf("[chatModule.PlayerDoCreateGroupChatRoom] player %d, asyncRPC create group chat room, %v", p.ID(), err)
+		p.Log().Errorf("[chatModule.PlayerDoCreateGroupChatRoom] player %d, asyncRPC create group chat room, %v", p.ID(), err)
 		cb(p, actor.WithPbError(pbcommon.ErrCode_ECInternalError))
 	}
 }
@@ -456,7 +455,7 @@ func (m *chatModule) CreateGroupChatRoom(mgr *actors.ChatMgr, params *CreateGrou
 		cbctxkey.ChatRoom, room,
 		cbctxkey.MemberIds, params.MemberIds[1:],
 	), 5*time.Second); err != nil {
-		logger.Get().Errorf("[ChatModule] notify owner %d to join group room, %v", ownerId, err)
+		mgr.Log().Errorf("[ChatModule] notify owner %d to join group room, %v", ownerId, err)
 		cb(mgr, actor.WithPbError(pbcommon.ErrCode_ECChatRoomCreateFailed))
 	}
 }
@@ -472,7 +471,7 @@ func (m *chatModule) onAsyncNotifyGroupOwnerJoin(resp actor.ActorRPCResp) {
 
 	result := actor.NewRPCResult(resp.Reply, resp.Err)
 	if !result.Success() {
-		logger.Get().Errorf("[ChatModule] notify owner %d to join group room, %v", room.OwnerID, result.Err())
+		chatMgr.Log().Errorf("[ChatModule] notify owner %d to join group room, %v", room.OwnerID, result.Err())
 		cb(chatMgr, actor.WithPbError(pbcommon.ErrCode_ECChatRoomCreateFailed))
 		return
 	}
@@ -503,7 +502,7 @@ func (m *chatModule) notifyMemberJoinChatRoom(chatMgr *actors.ChatMgr, room *cha
 			cbctxkey.ChatRoomID, roomId,
 			cbctxkey.MemberId, memberId,
 		), 5*time.Second); err != nil {
-		logger.Get().Errorf("[ChatModule] notify member %d to join group room, %v", memberId, err)
+		chatMgr.Log().Errorf("[ChatModule] notify member %d to join group room, %v", memberId, err)
 	}
 }
 
@@ -516,7 +515,7 @@ func (m *chatModule) onAsyncNotifyMemberJoinChatRoom(resp actor.ActorRPCResp) {
 
 	result := actor.NewRPCResult(resp.Reply, resp.Err)
 	if !result.Success() {
-		logger.Get().Errorf("[ChatModule.notifyMemberJoinChatRoom] notify member %d to join group room, %v", memberId, result.Err())
+		chatMgr.Log().Errorf("[ChatModule.notifyMemberJoinChatRoom] notify member %d to join group room, %v", memberId, result.Err())
 		return
 	}
 	m.LoadRoomAsync(chatMgr, roomId, m.onLoadRoom2AddMember, actor.NewCbCtx(
@@ -532,7 +531,7 @@ func (m *chatModule) onLoadRoom2AddMember(resp ChatRoomLoadResp) {
 	memberId := actor.CbCtxMust(cc, cbctxkey.MemberId)
 
 	if resp.Err != nil {
-		logger.Get().Errorf("[ChatModule.notifyMemberJoinChatRoom] load room async %d failed, member %d, %v", resp.RoomId, memberId, resp.Err)
+		chatMgr.Log().Errorf("[ChatModule.notifyMemberJoinChatRoom] load room async %d failed, member %d, %v", resp.RoomId, memberId, resp.Err)
 		return
 	}
 	maxMemebers := gdconf.Global().GetChatRoomMemberMaxByType(gdconf.ChatRoomType(resp.Room.Type))
@@ -543,11 +542,11 @@ func (m *chatModule) onLoadRoom2AddMember(resp ChatRoomLoadResp) {
 		}, func(resp actor.ActorRPCResp) {
 			result := actor.NewRPCResult(resp.Reply, resp.Err)
 			if !result.Success() {
-				logger.Get().Errorf("[ChatModule.notifyMemberJoinChatRoom] room full, notify member %d to leave group room, %v", memberId, result.Err())
+				chatMgr.Log().Errorf("[ChatModule.notifyMemberJoinChatRoom] room full, notify member %d to leave group room, %v", memberId, result.Err())
 				return
 			}
 		}, nil, 5*time.Second); err != nil {
-			logger.Get().Errorf("[ChatModule.notifyMemberJoinChatRoom] room full, async notify member %d to leave group room, %v", memberId, err)
+			chatMgr.Log().Errorf("[ChatModule.notifyMemberJoinChatRoom] room full, async notify member %d to leave group room, %v", memberId, err)
 			return
 		}
 		return
@@ -605,7 +604,7 @@ func (m *chatModule) PlayerLeaveChatRoom(p *actors.Player, roomId int64, cb func
 			cbctxkey.ChatRoomID, roomId,
 			cbctxkey.Callback, cb,
 		), 5*time.Second); err != nil {
-		logger.Get().Errorf("[ChatModule.PlayerLeaveChatRoom] player %d, asyncRPC leave room %d failed, %v", p.ID(), roomId, err)
+		p.Log().Errorf("[ChatModule.PlayerLeaveChatRoom] player %d, asyncRPC leave room %d failed, %v", p.ID(), roomId, err)
 		cb(p, actor.WithPbError(pbcommon.ErrCode_ECInternalError))
 	}
 }
@@ -620,7 +619,7 @@ func (m *chatModule) onAsyncPlayerLeaveChatRoom(resp actor.ActorRPCResp) {
 
 	result := actor.NewRPCResult(resp.Reply, resp.Err)
 	if !result.Success() {
-		logger.Get().Errorf("[ChatModule.PlayerLeaveChatRoom] player %d leave room %d failed, %v", p.ID(), roomId, result.Err())
+		p.Log().Errorf("[ChatModule.PlayerLeaveChatRoom] player %d leave room %d failed, %v", p.ID(), roomId, result.Err())
 		cb(p, result.Err())
 		return
 	}
@@ -660,7 +659,7 @@ func (m *chatModule) onLoadRoom2MemberLeave1(resp ChatRoomLoadResp) {
 	cb := actor.CbCtxMust(cc, cbctxkey.Callback).(func(mgr *actors.ChatMgr, err error))
 
 	if resp.Err != nil {
-		logger.Get().Errorf("[ChatModule.LeaveChatRoom] member %d, load room %d failed, %v", memberId, resp.RoomId, resp.Err)
+		mgr.Log().Errorf("[ChatModule.LeaveChatRoom] member %d, load room %d failed, %v", memberId, resp.RoomId, resp.Err)
 		cb(mgr, actor.WithPbError(pbcommon.ErrCode_ECChatRoomNotExists))
 		return
 	}
@@ -686,7 +685,7 @@ func (m *chatModule) onLoadRoom2MemberLeave1(resp ChatRoomLoadResp) {
 				err := result.Err()
 				var pbErr *actor.PbError
 				if !(errors.As(err, &pbErr) && pbErr.Err.Code == pbcommon.ErrCode_ECChatRoomMemberNotInRoom) {
-					logger.Get().Errorf("[ChatModule.LeaveChatRoom] notify member %d to leave room %d failed, %v", memberId, roomId, result.Err())
+					mgr.Log().Errorf("[ChatModule.LeaveChatRoom] notify member %d to leave room %d failed, %v", memberId, roomId, result.Err())
 					cb(mgr, actor.WithPbError(pbcommon.ErrCode_ECChatRoomMemberNotInRoom))
 					return
 				}
@@ -704,7 +703,7 @@ func (m *chatModule) onLoadRoom2MemberLeave1(resp ChatRoomLoadResp) {
 			cbctxkey.ChatRoomID, resp.RoomId,
 			cbctxkey.Callback, cb,
 		), 5*time.Second); err != nil {
-		logger.Get().Errorf("[ChatModule.LeaveChatRoom] notify member %d to leave room %d failed, %v", memberId, resp.RoomId, err)
+		mgr.Log().Errorf("[ChatModule.LeaveChatRoom] notify member %d to leave room %d failed, %v", memberId, resp.RoomId, err)
 		cb(mgr, actor.WithPbError(pbcommon.ErrCode_ECInternalError))
 		return
 	}
@@ -718,7 +717,7 @@ func (m *chatModule) onLoadRoom2MemberLeaveFinal(resp ChatRoomLoadResp) {
 
 	mgr := resp.Op.(*actors.ChatMgr)
 	if resp.Err != nil {
-		logger.Get().Errorf("[ChatModule.onLoadRoom2MemberLeaveFinal] member %d, load room %d failed, %v", memberId, resp.RoomId, resp.Err)
+		mgr.Log().Errorf("[ChatModule.onLoadRoom2MemberLeaveFinal] member %d, load room %d failed, %v", memberId, resp.RoomId, resp.Err)
 		return
 	}
 	// 从聊天室中删除成员
@@ -773,7 +772,7 @@ func (m *chatModule) PlayerChatRoomInvite(p *actors.Player, roomId int64, target
 		cbctxkey.MemberIds, targetIds,
 		cbctxkey.Callback, cb,
 	), 5*time.Second); err != nil {
-		logger.Get().Errorf("[ChatModule.PlayerChatRoomInvite] player %d invite %+v to room %d, async call mgr failed, %v", p.ID(), targetIds, roomId, err)
+		p.Log().Errorf("[ChatModule.PlayerChatRoomInvite] player %d invite %+v to room %d, async call mgr failed, %v", p.ID(), targetIds, roomId, err)
 		cb(p, actor.WithPbError(pbcommon.ErrCode_ECInternalError))
 	}
 }
@@ -789,7 +788,7 @@ func (m *chatModule) onAsyncPlayerChatRoomInvite(resp actor.ActorRPCResp) {
 
 	result := actor.NewRPCResult(resp.Reply, resp.Err)
 	if !result.Success() {
-		logger.Get().Errorf("[ChatModule.PlayerChatChatRoomInvite] player %d invite %+v to room %d failed, %v", p.ID(), targetIds, roomId, result.Err())
+		p.Log().Errorf("[ChatModule.PlayerChatChatRoomInvite] player %d invite %+v to room %d failed, %v", p.ID(), targetIds, roomId, result.Err())
 		cb(p, result.Err())
 		return
 	}
@@ -821,7 +820,7 @@ func (m *chatModule) onLoadRoom2InviteMembers(resp ChatRoomLoadResp) {
 	cb := actor.CbCtxMust(cc, cbctxkey.Callback).(func(mgr *actors.ChatMgr, err error))
 
 	if resp.Err != nil {
-		logger.Get().Errorf("[ChatModule.ChatRoomInvite] %d invite %+v, load room %d failed, %v", params.InviterId, params.TargetIds, params.RoomId, resp.Err)
+		mgr.Log().Errorf("[ChatModule.ChatRoomInvite] %d invite %+v, load room %d failed, %v", params.InviterId, params.TargetIds, params.RoomId, resp.Err)
 		cb(mgr, actor.WithPbError(pbcommon.ErrCode_ECChatRoomNotExists))
 		return
 	}
@@ -1024,9 +1023,11 @@ func (l *chatRoomLoader) loadCallback(dbOp mongobd.Op) {
 func (l *chatRoomLoader) asyncCall(op any) (actor.ActorAsyncCaller, error) {
 	switch op := op.(type) {
 	case *actor.Context:
-		return op.AsyncCall(l.asyncCallback1, 5*time.Second)
+		// 走语法糖, 保证异步回调恢复时链路追踪ID连续.
+		return actor.SugarContext(op).AsyncCall(l.asyncCallback1, nil, 5*time.Second)
 	case *actors.ChatMgr:
-		return op.AsyncCall(l.asyncCallback2, 5*time.Second)
+		// 走语法糖, 保证异步回调恢复时链路追踪ID连续.
+		return op.AsyncCall(l.asyncCallback2, nil, 5*time.Second)
 	default:
 		return nil, errors.New("invalid context")
 	}

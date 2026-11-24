@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/godyy/gactor"
+	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggskit/base/protocol"
 	"github.com/godyy/ggskit/infra/actor"
 	"google.golang.org/protobuf/proto"
@@ -52,6 +53,11 @@ func SugarContext(ctx *Context) ContextSugared {
 	return ContextSugared{Context: ctx}
 }
 
+// CtxLog 获取上下文对应的带链路追踪ID日志实例.
+func CtxLog(ctx *Context) logger.Logger {
+	return SugarContext(ctx).Log()
+}
+
 // SetMsg 设置上下文中的消息.
 func (ctx ContextSugared) SetMsg(msg proto.Message) {
 	CtxKSet(ctx.Context, ctxKeyMsg, msg)
@@ -61,6 +67,12 @@ func (ctx ContextSugared) SetMsg(msg proto.Message) {
 func (ctx ContextSugared) GetMsg() proto.Message {
 	msg, _ := CtxKGet(ctx.Context, ctxKeyMsg)
 	return msg
+}
+
+// Log 获取上下文对应的带链路追踪ID日志实例.
+// 直接复用 Actor 行为上聚合的 logger, 其 traceId 与上下文保持一致.
+func (ctx ContextSugared) Log() logger.Logger {
+	return ActorLog(ctx.Context.Actor())
 }
 
 // Decode
@@ -114,6 +126,11 @@ func (ctx ContextSugared) AsyncRPC(to ActorUID, args proto.Message, cb ContextAs
 // AsyncRPCWithContext
 func (ctx ContextSugared) AsyncRPCWithContext(cctx context.Context, to ActorUID, args proto.Message, cb ContextAsyncRPCFunc, cbctx any) error {
 	return contextSugarUtil.AsyncRPCWithContext(ctx.Context, cctx, to, args, cb, cbctx)
+}
+
+// AsyncCall 基于上下文发起异步调用, 回调恢复时还原链路追踪ID.
+func (ctx ContextSugared) AsyncCall(f ContextFunc, cbctx any, timeout time.Duration) (ActorAsyncCaller, error) {
+	return contextSugarUtil.AsyncCall(ctx.Context, f, cbctx, timeout)
 }
 
 // Cast

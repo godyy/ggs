@@ -5,8 +5,11 @@ import (
 	"time"
 
 	"github.com/godyy/gactor"
+	"github.com/godyy/ggs/internal/base/logger"
 	model1 "github.com/godyy/ggs/internal/infra/actor/model"
+	"github.com/godyy/ggskit/base/trace"
 	"github.com/godyy/ggskit/infra/actor"
+	"go.uber.org/zap"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -298,13 +301,75 @@ func (a *CActorWithModule[Model]) OnStop(impl ActorSaveWithTimer, ctx gactor.Act
 // actorSugarUtil Actor 语法糖工具.
 var actorSugarUtil *actor.ActorSugarUtil
 
+// timerRootTraceID 为定时器回调注入新的 root traceId.
+// 定时器回调属于独立的链路起点, 每次触发使用新的 traceId.
+func timerRootTraceID(c actor.TraceIDCarrier, cb ActorTimerFunc) ActorTimerFunc {
+	return func(args gactor.ActorTimerArgs) {
+		c.SetCurrentTraceID(trace.New())
+		cb(args)
+	}
+}
+
+// actorLogger 提供带链路追踪ID日志实例的 Actor 行为接口.
+type actorLogger interface {
+	Log() logger.Logger
+}
+
+// ActorLog 获取 Actor 的带链路追踪ID日志实例.
+// 优先复用行为上按 traceID 缓存的实例, 行为未提供时基于 ambient traceId 即时派生.
+func ActorLog(a Actor) logger.Logger {
+	if a != nil {
+		if p, ok := a.Behavior().(actorLogger); ok {
+			return p.Log()
+		}
+	}
+	return actor.ActorLogWithTraceID(logger.Get(), a)
+}
+
 // ActorSugared Actor语法糖基础封装.
 type ActorSugared struct {
 	Actor
+	traceID TraceID       // 当前处理的链路追踪ID, 单goroutine串行访问, 无需加锁.
+	log     logger.Logger // 日志实例: 名称=分类并嵌入 id/trace_id 字段, traceID 变更时置空, 由 Log() 按需重建.
 }
 
 func (a *ActorSugared) GetActor() Actor {
 	return a.Actor
+}
+
+// Log 获取带当前链路追踪ID的日志实例, 缓存失效时按需重建.
+// 名称取 Actor 分类字符串, 统一一次 WithFields 嵌入 id 字段与 trace_id 字段.
+func (a *ActorSugared) Log() logger.Logger {
+	if a.log == nil {
+		uid := a.Actor.ActorUID()
+		fields := make([]zap.Field, 0, 2)
+		fields = append(fields, zap.Int64("id", uid.ID))
+		if a.traceID.IsValid() {
+			fields = append(fields, actor.LogFieldTraceID(a.traceID))
+		}
+		a.log = logger.Get().Named(Category(uid.Category).String()).WithFields(fields...)
+	}
+	return a.log
+}
+
+// CurrentTraceID 返回当前处理的链路追踪ID, 实现 actor.TraceIDCarrier.
+func (a *ActorSugared) CurrentTraceID() TraceID {
+	return a.traceID
+}
+
+// SetCurrentTraceID 设置当前处理的链路追踪ID, 实现 actor.TraceIDCarrier.
+// traceID 变更时置空日志缓存, 由 Log() 按需重建.
+func (a *ActorSugared) SetCurrentTraceID(id TraceID) {
+	if a.traceID == id {
+		return
+	}
+	a.traceID = id
+	a.log = nil
+}
+
+// StartTimer 启动定时器, 并在回调触发时注入新的 root traceId.
+func (a *ActorSugared) StartTimer(d time.Duration, periodic bool, cb ActorTimerFunc, cbctx any) TimerId {
+	return a.Actor.StartTimer(d, periodic, timerRootTraceID(a, cb), cbctx)
 }
 
 func (a *ActorSugared) RPCWithDeadline(to ActorUID, args proto.Message, deadline time.Time) (proto.Message, error) {
@@ -339,6 +404,11 @@ func (a *ActorSugared) AsyncRPCWithContext(ctx context.Context, to ActorUID, arg
 	return actorSugarUtil.AsyncRPCWithContext(ctx, a.Actor, to, args, cb, cbctx)
 }
 
+// AsyncCall 发起基于 Actor 的异步调用, 回调恢复时还原链路追踪ID.
+func (a *ActorSugared) AsyncCall(f ActorFunc, cbctx any, timeout time.Duration) (ActorAsyncCaller, error) {
+	return actorSugarUtil.AsyncCall(a.Actor, f, cbctx, timeout)
+}
+
 func (a *ActorSugared) Cast(to ActorUID, msg proto.Message) error {
 	return actorSugarUtil.Cast(a.Actor, to, msg)
 }
@@ -346,14 +416,51 @@ func (a *ActorSugared) Cast(to ActorUID, msg proto.Message) error {
 // CActorSugared CActor语法糖基础封装.
 type CActorSugared struct {
 	CActor
+	traceID TraceID       // 当前处理的链路追踪ID, 单goroutine串行访问, 无需加锁.
+	log     logger.Logger // 日志实例: 名称=分类并嵌入 id/trace_id 字段, traceID 变更时置空, 由 Log() 按需重建.
 }
 
 func (a *CActorSugared) GetActor() Actor {
 	return a.CActor
 }
 
+// Log 获取带当前链路追踪ID的日志实例, 缓存失效时按需重建.
+// 名称取 Actor 分类字符串, 统一一次 WithFields 嵌入 id 字段与 trace_id 字段.
+func (a *CActorSugared) Log() logger.Logger {
+	if a.log == nil {
+		uid := a.CActor.ActorUID()
+		fields := make([]zap.Field, 0, 2)
+		fields = append(fields, zap.Int64("id", uid.ID))
+		if a.traceID.IsValid() {
+			fields = append(fields, actor.LogFieldTraceID(a.traceID))
+		}
+		a.log = logger.Get().Named(Category(uid.Category).String()).WithFields(fields...)
+	}
+	return a.log
+}
+
 func (a *CActorSugared) GetCActor() CActor {
 	return a.CActor
+}
+
+// CurrentTraceID 返回当前处理的链路追踪ID, 实现 actor.TraceIDCarrier.
+func (a *CActorSugared) CurrentTraceID() TraceID {
+	return a.traceID
+}
+
+// SetCurrentTraceID 设置当前处理的链路追踪ID, 实现 actor.TraceIDCarrier.
+// traceID 变更时置空日志缓存, 由 Log() 按需重建.
+func (a *CActorSugared) SetCurrentTraceID(id TraceID) {
+	if a.traceID == id {
+		return
+	}
+	a.traceID = id
+	a.log = nil
+}
+
+// StartTimer 启动定时器, 并在回调触发时注入新的 root traceId.
+func (a *CActorSugared) StartTimer(d time.Duration, periodic bool, cb ActorTimerFunc, cbctx any) TimerId {
+	return a.CActor.StartTimer(d, periodic, timerRootTraceID(a, cb), cbctx)
 }
 
 func (a *CActorSugared) PushRawMessage(msg proto.Message) error {
@@ -390,6 +497,11 @@ func (a *CActorSugared) AsyncRPC(to ActorUID, args proto.Message, cb ActorAsyncR
 
 func (a *CActorSugared) AsyncRPCWithContext(ctx context.Context, to ActorUID, args proto.Message, cb ActorAsyncRPCFunc, cbctx any) error {
 	return actorSugarUtil.AsyncRPCWithContext(ctx, a.CActor, to, args, cb, cbctx)
+}
+
+// AsyncCall 发起基于 Actor 的异步调用, 回调恢复时还原链路追踪ID.
+func (a *CActorSugared) AsyncCall(f ActorFunc, cbctx any, timeout time.Duration) (ActorAsyncCaller, error) {
+	return actorSugarUtil.AsyncCall(a.CActor, f, cbctx, timeout)
 }
 
 func (a *CActorSugared) Cast(to ActorUID, msg proto.Message) error {

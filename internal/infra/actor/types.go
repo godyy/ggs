@@ -2,8 +2,12 @@ package actor
 
 import (
 	"github.com/godyy/gactor"
+	"github.com/godyy/ggskit/base/trace"
 	"github.com/godyy/ggskit/infra/actor"
 )
+
+// TraceID 链路追踪ID类型映射.
+type TraceID = trace.TraceID
 
 // ActorUID Actor唯一标识类型映射.
 type ActorUID = actor.ActorUID

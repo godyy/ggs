@@ -139,14 +139,14 @@ func (m *playerModule) send2OnlinePlayers(msg proto.Message, includes []int64, t
 
 func (m *playerModule) NotifyOnline(p *actors.Player) {
 	if err := p.Cast(actor.ActorUID{actor.CategoryServer.ActorCategory(), p.ServerID()}, &pbs2s.PlayerOnlineNtf{}); err != nil {
-		logger.Get().Errorf("cast player %d online ntf to server %d failed, err:%v", p.ID(), p.ServerID(), err)
+		p.Log().Errorf("cast player %d online ntf to server %d failed, err:%v", p.ID(), p.ServerID(), err)
 		return
 	}
 }
 
 func (m *playerModule) NotifyOffline(p *actors.Player) {
 	if err := p.Cast(actor.ActorUID{actor.CategoryServer.ActorCategory(), p.ServerID()}, &pbs2s.PlayerOfflineNtf{}); err != nil {
-		logger.Get().Errorf("cast player %d offline ntf to server %d failed, err:%v", p.ID(), p.ServerID(), err)
+		p.Log().Errorf("cast player %d offline ntf to server %d failed, err:%v", p.ID(), p.ServerID(), err)
 		return
 	}
 }
