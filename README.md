@@ -69,6 +69,7 @@ internal/
 - **集群**：`gcluster` 提供节点间长连接通信，服务发现由 etcd（`ggskit/infra/cluster`）负责。
 - **Actor 迁移**：三阶段（接管 → 转发 → 清理），规划函数基于**冻结计划**、租约保证幂等，支持动态扩容/缩容。
 - **泛型**：仅作为边界处的**类型安全外壳**（handler 包装、模型基类、`CtxK`/`CbCtx`），运行时核心保持接口化，对性能无实质影响。
+- **可观测性**：Actor 日志按 **traceId 调用链**串联（`base/trace` 生成 128 位 TraceID，随 S2S 负载头在 Actor/节点间透传，异步回调还原、定时器新建 traceId）；并暴露 Prometheus 指标（`/metrics`：Actor/定时器数量、RPC/Cast 事件、迁移事件、请求量与处理延迟）。
 
 ---
 
@@ -76,8 +77,8 @@ internal/
 
 主要 Go 依赖（均以 vendor 方式引入）：
 
-- [gactor](https://github.com/godyy/gactor) `v0.4.17` — Actor 运行时
-- [ggskit](https://github.com/godyy/ggskit) `v0.2.16` — 通用工具包
+- [gactor](https://github.com/godyy/gactor) `v0.4.20` — Actor 运行时
+- [ggskit](https://github.com/godyy/ggskit) `v0.2.20` — 通用工具包
 - `gcluster` / `gnet` / `gmpsc` / `gtimewheel` / `gevent` / `grendezvous` / `glog`
 
 本地中间件依赖：

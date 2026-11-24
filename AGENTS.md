@@ -6,8 +6,8 @@
 
 主要依赖（均以 vendor 方式引入）：
 
-- `github.com/godyy/gactor v0.4.17`：Actor 运行时。
-- `github.com/godyy/ggskit v0.2.16`：通用工具包（`base` / `infra` / `utils`）。
+- `github.com/godyy/gactor v0.4.20`：Actor 运行时。
+- `github.com/godyy/ggskit v0.2.20`：通用工具包（`base` / `infra` / `utils`）。
 - `github.com/godyy/gcluster` / `gnet` / `gmpsc` / `gtimewheel` / `gevent` / `grendezvous` / `glog`：集群、网络、无锁队列、时间轮、事件、一致性哈希、日志。
 
 项目概览见 `README.md`，架构分析见 `docs/服务器架构分析报告.md`，发展建议见 `docs/服务器架构发展建议.md`。
@@ -100,6 +100,7 @@ app/<service>/internal
 - `cluster.Service`
 - Redis / Mongo client
 - env / flags / logger / auth / codec / protocol 基础能力
+- 链路追踪 `trace`（128 位 TraceID）与 Actor 日志辅助（`LogFieldTraceID` / `LogWithTraceID` / `ActorLogWithTraceID` / `ContextLogWithTraceID`）
 - 通用 monitor / probe 基础能力
 
 注：`ggskit/infra/actor` 是对 `gactor` 的工程化封装，新增通用能力优先在此层做语法糖封装（参考 `ContextSugarUtil` / `ActorSugarUtil`），不要改动底层 `gactor`。
@@ -308,6 +309,14 @@ internal/base/nodeutil
 make gen_gdconf
 ```
 
+### 5.9 修改日志与链路追踪（traceId）
+
+- 链路追踪 ID：`ggskit/base/trace`（W3C 风格 128 位随机 TraceID，无采样）。
+- 跨 Actor / 节点透传：S2S 负载头为 `[PID 4B][TraceID 16B][proto]`；`Context` / `CbCtx` 承载 traceId，异步 RPC / AsyncCall 回调恢复时还原发起时 traceId，定时器回调注入新 root。
+- 出站消息（RPC / Cast / Reply / AsyncCall）必须走 `internal/infra/actor` 语法糖，由语法糖自动携带 traceId，不要绕过。
+- 日志实例：`internal/infra/actor` 的 `ActorSugared` / `CActorSugared` 的 `Log()` 按 traceId 缓存并统一嵌入 `id` / `trace_id` 字段；业务日志统一用 `actor.ActorLog` / `actor.CtxLog` / `<actor>.Log()`，不要再直接 `logger.Get()`。
+- 跨 goroutine（如 `persist` 后台回调、`mongobd` 消费协程）需在 Actor goroutine 内提前派生带 `trace_id` 的 logger，避免读取到错误的 ambient traceId。
+
 ---
 
 ## 6. 协议与生成代码
@@ -497,6 +506,7 @@ make run_client
 - 不要把服务特有策略塞进通用基础设施。
 - 不要用宽泛运行期 fallback 掩盖接线错误。
 - 如果下层已经持有事实来源，不要重复缓存状态。
+- 业务日志统一携带 `trace_id`（`ActorLog` / `CtxLog` / `<actor>.Log()`），跨 Actor 出站走 `internal/infra/actor` 语法糖透传 traceId。
 
 ---
 
@@ -514,3 +524,4 @@ make run_client
 - 是否避免新增宽泛运行期兜底逻辑？
 - 若改动涉及 Actor 迁移，`OnMigrateOut` / `OnMigrateIn` 是否保持幂等？
 - 是否避免在热点路径用 `CtxK` 暂存大对象，或引入无必要的泛型特化？
+- 新增 / 修改日志是否使用带 `trace_id` 的日志实例？出站消息是否经语法糖透传 traceId？
