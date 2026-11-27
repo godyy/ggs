@@ -13,7 +13,7 @@ import (
 )
 
 // startWorkerReadiness 注册 worker 状态并启动 TTL 续期。
-func (a *app) startWorkerReadiness() error {
+func (a *appImpl) startWorkerReadiness() error {
 	if !a.env.IsWorker() {
 		return nil
 	}
@@ -53,26 +53,27 @@ func (a *app) startWorkerReadiness() error {
 }
 
 // stopWorkerReadiness 停止续期并删除当前实例的 worker 状态。
-func (a *app) stopWorkerReadiness() {
+func (a *appImpl) stopWorkerReadiness() error {
 	if !a.env.IsWorker() || a.migrationStore == nil {
-		return
+		return nil
 	}
 	if a.readinessStop != nil {
 		close(a.readinessStop)
 		a.readinessStop = nil
 	}
 	if err := a.migrationStore.DeleteWorkerReadiness(context.Background(), selfNode("").GetNodeId(), a.workerInstanceID); err != nil {
-		logger.Get().Errorf("delete worker readiness failed: %v", err)
+		return pkgerrors.WithMessage(err, "delete worker readiness")
 	}
+	return nil
 }
 
 // refreshWorkerReadiness 仅续期当前实例的存活元数据。
-func (a *app) refreshWorkerReadiness() error {
+func (a *appImpl) refreshWorkerReadiness() error {
 	return a.migrationStore.RefreshWorkerReadiness(context.Background(), a.workerReadiness(), a.config.Migration.ReadinessTTL)
 }
 
 // workerReadiness 构造当前 worker 的状态记录。
-func (a *app) workerReadiness() actor.WorkerReadiness {
+func (a *appImpl) workerReadiness() actor.WorkerReadiness {
 	return actor.WorkerReadiness{
 		NodeID:          selfNode("").GetNodeId(),
 		InstanceID:      a.workerInstanceID,

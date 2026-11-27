@@ -10,15 +10,16 @@ import (
 	"github.com/godyy/ggs/app/platform/internal"
 	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/base/logger"
+	pkgerrors "github.com/pkg/errors"
 )
 
-func (a *app) startHttp() {
+func (a *appImpl) startHttp() error {
 	// 创建gin引擎
 	engine := gin.New()
 
 	// 配置路由
 	if internal.SetupRoutes == nil {
-		logger.Get().Fatal("internal.SetupRoutes is nil")
+		return errors.New("internal.SetupRoutes is nil")
 	}
 	internal.SetupRoutes(engine.Group("/api"))
 
@@ -37,9 +38,10 @@ func (a *app) startHttp() {
 			logger.Get().Errorf("http server closed with error: %v", err)
 		}
 	}()
+	return nil
 }
 
-func (a *app) stopHttp() {
+func (a *appImpl) stopHttp() error {
 	if a.httpServer != nil {
 		// 创建上下文用于优雅关闭
 		ctx, cancel := context.WithTimeout(context.Background(), consts.ShutdownTimeout)
@@ -47,7 +49,8 @@ func (a *app) stopHttp() {
 
 		// 优雅关闭服务器
 		if err := a.httpServer.Shutdown(ctx); err != nil {
-			logger.Get().Error("http server shutdown with error: %v", err)
+			return pkgerrors.WithMessage(err, "shutdown http server")
 		}
 	}
+	return nil
 }

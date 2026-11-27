@@ -11,12 +11,13 @@ import (
 	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggs/internal/infra/monitor"
 	"github.com/godyy/ggskit/infra/monitor/probe"
+	pkgerrors "github.com/pkg/errors"
 )
 
-func (a *app) startHttp() {
+func (a *appImpl) startHttp() error {
 	port := a.config.HttpPort
 	if port <= 0 {
-		return
+		return nil
 	}
 
 	mux := http.NewServeMux()
@@ -43,9 +44,10 @@ func (a *app) startHttp() {
 			logger.Get().Errorf("http server closed with error: %v", err)
 		}
 	}()
+	return nil
 }
 
-func (a *app) stopHttp() {
+func (a *appImpl) stopHttp() error {
 	if a.httpServer != nil {
 		// 创建上下文用于优雅关闭
 		ctx, cancel := context.WithTimeout(context.Background(), consts.ShutdownTimeout)
@@ -53,12 +55,13 @@ func (a *app) stopHttp() {
 
 		// 优雅关闭服务器
 		if err := a.httpServer.Shutdown(ctx); err != nil {
-			logger.Get().Error("http server shutdown with error: %v", err)
+			return pkgerrors.WithMessage(err, "shutdown http server")
 		}
 	}
+	return nil
 }
 
-func (a *app) registerHttpProbe(mux *http.ServeMux) {
+func (a *appImpl) registerHttpProbe(mux *http.ServeMux) {
 	monitor.InitProbeHttp(mux, "/probe",
 		probe.WithReadinessPolicy(probe.Cached),
 		probe.WithReadinessCacheTTL(5*time.Second),

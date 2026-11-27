@@ -64,7 +64,7 @@ app/<service>/internal
 旧的共享 `app/internal` 已迁移到根级 `internal/`。根级 `internal/` 是项目共享层，不是通用基础设施层。
 
 - `internal/base`
-  - 项目常量、生命周期 hook、logger 初始化、packet helper、nodeutil。
+  - 项目常量、生命周期钩子注册表（泛化 `Hook`）、logger 初始化、packet helper、nodeutil。
 
 - `internal/infra/actors`
   - 项目 Actor 类别、Define、模型、持久化接入。
@@ -98,6 +98,7 @@ app/<service>/internal
 - `actor.Registry` / `actor.ServerStore` / `actor.Router`
 - `actor.Service` / `actor.Client` / `actor.Codec`
 - `cluster.Service`
+- 启动/停机编排 `infra/app`（有序 `Task` 列表，启动 fail-fast、停机 best-effort）
 - Redis / Mongo client
 - env / flags / logger / auth / codec / protocol 基础能力
 - 链路追踪 `trace`（128 位 TraceID）与 Actor 日志辅助（`LogFieldTraceID` / `LogWithTraceID` / `ActorLogWithTraceID` / `ContextLogWithTraceID`）
@@ -317,6 +318,19 @@ make gen_gdconf
 - 日志实例：`internal/infra/actor` 的 `ActorSugared` / `CActorSugared` 的 `Log()` 按 traceId 缓存并统一嵌入 `id` / `trace_id` 字段；业务日志统一用 `actor.ActorLog` / `actor.CtxLog` / `<actor>.Log()`，不要再直接 `logger.Get()`。
 - 跨 goroutine（如 `persist` 后台回调、`mongobd` 消费协程）需在 Actor goroutine 内提前派生带 `trace_id` 的 logger，避免读取到错误的 ambient traceId。
 
+### 5.10 新增启动 / 停机步骤
+
+- 编排库：`ggskit/infra/app`（`Task{Name, Run}` 有序列表）
+- 服务接线：`app/<service>/internal/app/app.go` 的 `Start()` / `Stop()` 任务列表
+- 模块级钩子：`internal/base/lifecycle`，各模块在 `init` 中 `Register(lifecycle.BeforeStart, cb)` 注册
+
+约定：
+
+- 启动步骤按依赖顺序排列（基础设施 → actor → cluster → http）。
+- 停机步骤与启动大致逆序，遵循「先摘流（http / listen / readiness）→ 停 actor → 停存储 → 停 cluster」。
+- 启动 fail-fast，停机 best-effort；停机步骤内部不做中断，错误经编排器 `OnError` 通告。
+- 流程函数在调用 `Start` / `Stop` 时传入，不在库内预先注册。
+
 ---
 
 ## 6. 协议与生成代码
@@ -417,6 +431,7 @@ func GetLevelOfItems(level int32) []*Item {
 - `agent` 和 `game` 要求 `env-server-id`。
 - `game` 派生 DB 名：`game_<serverId>`。
 - registry / `ServerStore` 复用服务现有 Redis client，不新增重复客户端或配置源。
+- 服务启动 / 停机流程由 `ggskit/infra/app` 编排，步骤在 `app/<service>/internal/app/app.go` 显式声明，不预先注册。
 
 ---
 
@@ -525,3 +540,4 @@ make run_client
 - 若改动涉及 Actor 迁移，`OnMigrateOut` / `OnMigrateIn` 是否保持幂等？
 - 是否避免在热点路径用 `CtxK` 暂存大对象，或引入无必要的泛型特化？
 - 新增 / 修改日志是否使用带 `trace_id` 的日志实例？出站消息是否经语法糖透传 traceId？
+- 新增启动 / 停机逻辑是否经 `ggskit/infra/app` 编排，且停机遵循「先摘流 → 停 actor → 停存储」？

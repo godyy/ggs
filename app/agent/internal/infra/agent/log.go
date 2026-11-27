@@ -7,13 +7,11 @@ import (
 )
 
 var (
-	loggerInst        logger.Logger
 	loggerInsideAgent logger.Logger
 )
 
 func init() {
 	logger.RegisterAfterInitFunc(func(logger logger.Logger) {
-		loggerInst = logger.Named("agent")
 		loggerInsideAgent = logger.AddCallerSkip(1)
 	})
 }

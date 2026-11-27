@@ -19,6 +19,7 @@ import (
 	"github.com/godyy/ggskit/base/db/redis"
 	"github.com/godyy/ggskit/base/flags"
 	gactorMetrics "github.com/godyy/ggskit/infra/actor/metrics"
+	app "github.com/godyy/ggskit/infra/app"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/infra/mongobd"
 	pkgerrors "github.com/pkg/errors"
@@ -26,7 +27,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
 )
 
-type app struct {
+type appImpl struct {
 	config *config.Config // 配置
 
 	env *env.Env // 环境变量管理器.
@@ -50,10 +51,14 @@ type app struct {
 	httpServer *http.Server // http 服务
 }
 
-var appInst *app
+var (
+	appInst *appImpl // 应用实例.
+	appOrch *app.App // 启动/停机编排器.
+)
 
-func Start() {
-	appInst = &app{}
+// Start 启动应用, 启动流程任一步骤失败立即返回错误.
+func Start() error {
+	appInst = &appImpl{}
 
 	// 解析flag
 	flags.Parse()
@@ -62,7 +67,7 @@ func Start() {
 	// 加载配置表
 	cfg, err := config.Load(configPath())
 	if err != nil {
-		panic(pkgerrors.WithMessage(err, "load config"))
+		return pkgerrors.WithMessage(err, "load config")
 	}
 	appInst.config = cfg
 
@@ -73,27 +78,72 @@ func Start() {
 	// 初始化日志工具.
 	logger.Init(cfg.Log)
 
-	// 启动前回调.
-	applifecycle.BeforeStart()
-
-	// 初始化 redis.
-	redisClient, err := redis.NewClient(cfg.DB.Redis)
+	// 构造启动/停机编排器.
+	orchestrator, err := app.New(app.Config{Logger: logger.Get()})
 	if err != nil {
-		logger.Get().Fatalf("init redis failed, %v", err)
+		return pkgerrors.WithMessage(err, "new orchestrator")
 	}
-	appInst.redisClient = redisClient
+	appOrch = orchestrator
 
-	// 初始化 mongo.
-	mongoClient, mongoErr := mongo.Connect(cfg.DB.Mongo)
-	if mongoErr != nil {
-		logger.Get().Fatalf("init mongo failed, %v", mongoErr)
+	// 启动流程: 按序执行, 任一步骤失败立即中断.
+	return orchestrator.Start(
+		app.Task{Name: "before-start", Run: func() error {
+			return applifecycle.Run(applifecycle.BeforeStart, applifecycle.FailFast)
+		}},
+		app.Task{Name: "redis", Run: appInst.startRedis},
+		app.Task{Name: "mongo", Run: appInst.startMongo},
+		app.Task{Name: "mongobd", Run: appInst.startMongoBD},
+		app.Task{Name: "gdconf", Run: appInst.loadGdconf},
+		app.Task{Name: "systems", Run: appInst.startSystems},
+		app.Task{Name: "actor", Run: appInst.startActor},
+		app.Task{Name: "cluster", Run: appInst.startCluster},
+		app.Task{Name: "worker-readiness", Run: appInst.startWorkerReadiness},
+		app.Task{Name: "http", Run: appInst.startHttp},
+	)
+}
+
+// Stop 停机, 按序执行停机流程, 单步失败仅通告不中断.
+func Stop() {
+	appOrch.Stop(
+		app.Task{Name: "before-stop", Run: func() error {
+			return applifecycle.Run(applifecycle.BeforeStop, applifecycle.ContinueAll)
+		}},
+		app.Task{Name: "http", Run: appInst.stopHttp},
+		app.Task{Name: "worker-readiness", Run: appInst.stopWorkerReadiness},
+		app.Task{Name: "actor", Run: appInst.stopActor},
+		app.Task{Name: "systems", Run: appInst.stopSystems},
+		app.Task{Name: "mongobd", Run: appInst.stopMongoBD},
+		app.Task{Name: "mongo", Run: appInst.closeMongo},
+		app.Task{Name: "redis", Run: appInst.closeRedis},
+		app.Task{Name: "cluster", Run: appInst.stopCluster},
+	)
+}
+
+// startRedis 初始化 redis 客户端.
+func (a *appImpl) startRedis() error {
+	c, err := redis.NewClient(a.config.DB.Redis)
+	if err != nil {
+		return pkgerrors.WithMessage(err, "new redis client")
 	}
-	appInst.mongoClient = mongoClient
+	a.redisClient = c
+	return nil
+}
 
-	// 启动mongo后台.
-	mongobd, err := imongobd.New(imongobd.Config{
+// startMongo 初始化 mongo 客户端.
+func (a *appImpl) startMongo() error {
+	c, err := mongo.Connect(a.config.DB.Mongo)
+	if err != nil {
+		return pkgerrors.WithMessage(err, "connect mongo")
+	}
+	a.mongoClient = c
+	return nil
+}
+
+// startMongoBD 启动 mongo 后台.
+func (a *appImpl) startMongoBD() error {
+	bd, err := imongobd.New(imongobd.Config{
 		BDConfig: mongobd.BDConfig{
-			Client:         appInst.mongoClient,
+			Client:         a.mongoClient,
 			Wokers:         runtime.NumCPU(),
 			MaxWorkerOps:   1000,
 			DefExecTimeout: time.Second * 5,
@@ -103,67 +153,56 @@ func Start() {
 		OpConsumers: 2,
 	})
 	if err != nil {
-		logger.Get().Fatalf("start mongobd failed, %v", err)
+		return pkgerrors.WithMessage(err, "new mongobd")
 	}
-	appInst.mongobd = mongobd
-
-	// 配置表加载.
-	gdconfDB := mongoClient.Database(Env().GDconfDB(), options.Database().SetReadConcern(readconcern.Majority()))
-	if err := gdconf.Load(gdconfDB); err != nil {
-		logger.Get().Fatalf("load gdconf failed, %v", err)
-	}
-	logger.Get().Info("load gdconf success")
-
-	// 启动系统模块.
-	systems.Start()
-
-	// 启动 Actor 服务.
-	if err := appInst.startActor(); err != nil {
-		logger.Get().Fatalf("start actor failed, %v", err)
-	}
-
-	// 启动 cluster.
-	if err := appInst.startCluster(); err != nil {
-		logger.Get().Fatalf("start cluster failed, %v", err)
-	}
-
-	if err := appInst.startWorkerReadiness(); err != nil {
-		logger.Get().Fatalf("start worker readiness failed, %v", err)
-	}
-
-	// 启动http服务.
-	appInst.startHttp()
+	a.mongobd = bd
+	return nil
 }
 
-func Stop() {
-	// 停止 http 服务.
-	appInst.stopHttp()
+// loadGdconf 加载导表配置.
+func (a *appImpl) loadGdconf() error {
+	db := a.mongoClient.Database(Env().GDconfDB(), options.Database().SetReadConcern(readconcern.Majority()))
+	return gdconf.Load(db)
+}
 
-	// 先移除 worker 就绪记录，避免新玩家落到正在停机的节点。
-	appInst.stopWorkerReadiness()
+// startSystems 启动系统模块.
+func (a *appImpl) startSystems() error {
+	systems.Start()
+	return nil
+}
 
-	// 停止 Actor 服务.
-	appInst.stopActor()
-
-	// 停止系统模块.
+// stopSystems 停止系统模块.
+func (a *appImpl) stopSystems() error {
 	systems.Stop()
+	return nil
+}
 
-	// 停止 mongo 后台.
-	appInst.mongobd.Stop()
-	if appInst.mongoClient != nil {
-		if err := appInst.mongoClient.Disconnect(context.Background()); err != nil {
-			logger.Get().Errorf("disconnect mongo failed, %v", err)
-		}
+// stopMongoBD 停止 mongo 后台.
+func (a *appImpl) stopMongoBD() error {
+	a.mongobd.Stop()
+	return nil
+}
+
+// closeMongo 关闭 mongo 客户端.
+func (a *appImpl) closeMongo() error {
+	if a.mongoClient == nil {
+		return nil
 	}
-
-	if appInst.redisClient != nil {
-		if err := appInst.redisClient.Close(); err != nil {
-			logger.Get().Errorf("close redis failed, %v", err)
-		}
+	if err := a.mongoClient.Disconnect(context.Background()); err != nil {
+		return pkgerrors.WithMessage(err, "disconnect mongo")
 	}
+	return nil
+}
 
-	// 停止 cluster.
-	appInst.stopCluster()
+// closeRedis 关闭 redis 客户端.
+func (a *appImpl) closeRedis() error {
+	if a.redisClient == nil {
+		return nil
+	}
+	if err := a.redisClient.Close(); err != nil {
+		return pkgerrors.WithMessage(err, "close redis")
+	}
+	return nil
 }
 
 // Config 返回配置.

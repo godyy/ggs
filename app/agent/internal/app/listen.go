@@ -14,7 +14,7 @@ import (
 )
 
 // startListen 启动监听.
-func (a *app) startListen() error {
+func (a *appImpl) startListen() error {
 	port := a.config.Port
 	if port == 0 {
 		return pkgerrors.New("port not specified")
@@ -33,14 +33,15 @@ func (a *app) startListen() error {
 }
 
 // stopListen 停止监听.
-func (a *app) stopListen() {
+func (a *appImpl) stopListen() error {
 	if err := a.listener.Close(); err != nil {
-		logger.Get().Errorf("close listener failed, %v", err)
+		return pkgerrors.WithMessage(err, "close listener")
 	}
+	return nil
 }
 
 // listenLoop 监听循环.
-func (a *app) listenLoop() {
+func (a *appImpl) listenLoop() {
 	for {
 		conn, err := a.listener.Accept()
 		if err != nil {
@@ -52,7 +53,7 @@ func (a *app) listenLoop() {
 }
 
 // handleConn 处理连接.
-func (a *app) handleConn(conn net.Conn) {
+func (a *appImpl) handleConn(conn net.Conn) {
 	// 交换密钥
 	sessionKey, err := a.exchangeSecretKey(conn)
 	if err != nil {
@@ -70,7 +71,7 @@ func (a *app) handleConn(conn net.Conn) {
 }
 
 // exchangeSecretKey 交换密钥.
-func (a *app) exchangeSecretKey(conn net.Conn) ([]byte, error) {
+func (a *appImpl) exchangeSecretKey(conn net.Conn) ([]byte, error) {
 	// 读取临时密钥
 	encryptedTmpSecret, err := inet.ReadPacket(conn, consts.ReadWriteTimeout)
 	if err != nil {

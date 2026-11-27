@@ -16,12 +16,13 @@ import (
 	"github.com/godyy/ggskit/base/crypto"
 	"github.com/godyy/ggskit/base/db/redis"
 	"github.com/godyy/ggskit/base/flags"
+	app "github.com/godyy/ggskit/infra/app"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/infra/noderouter"
 	pkgerrors "github.com/pkg/errors"
 )
 
-type app struct {
+type appImpl struct {
 	config *config.Config // 配置
 
 	env *env.Env // 环境变量管理器
@@ -47,11 +48,14 @@ type app struct {
 	httpServer *http.Server // http 服务
 }
 
-var appInst *app
+var (
+	appInst *appImpl // 应用实例.
+	appOrch *app.App // 启动/停机编排器.
+)
 
-// Start 启动应用.
-func Start() {
-	appInst = &app{}
+// Start 启动应用, 启动流程任一步骤失败立即返回错误.
+func Start() error {
+	appInst = &appImpl{}
 
 	// 解析flag
 	flags.Parse()
@@ -60,7 +64,7 @@ func Start() {
 	// 加载配置表
 	cfg, err := config.Load(configPath())
 	if err != nil {
-		panic(pkgerrors.WithMessage(err, "load config"))
+		return pkgerrors.WithMessage(err, "load config")
 	}
 	appInst.config = cfg
 
@@ -71,69 +75,66 @@ func Start() {
 	// 初始化日志工具.
 	logger.Init(cfg.Log)
 
-	// 启动前回调.
-	applifecycle.BeforeStart()
-
-	// 初始化 redis.
-	redisClient, err := redis.NewClient(cfg.DB.Redis)
+	// 构造启动/停机编排器.
+	orchestrator, err := app.New(app.Config{Logger: logger.Get()})
 	if err != nil {
-		logger.Get().Fatalf("init redis failed, %v", err)
+		return pkgerrors.WithMessage(err, "new orchestrator")
 	}
-	appInst.redisClient = redisClient
+	appOrch = orchestrator
 
-	// 初始化加密工具
-	if err := appInst.initCrypto(); err != nil {
-		logger.Get().Fatalf("init crypto failed, %v", err)
-	}
-
-	// 启动 Actor 服务.
-	if err := appInst.startActor(); err != nil {
-		logger.Get().Fatalf("start actor failed, %v", err)
-	}
-
-	// 初始化节点路由选择器.
-	appInst.nodeSelector = router.NewNodeSelector(noderouter.NewRendezvousSelector())
-
-	// 启动 cluster.
-	if err := appInst.startCluster(); err != nil {
-		logger.Get().Fatalf("start cluster failed, %v", err)
-	}
-
-	// 启动对 c 端监听服务.
-	if err := appInst.startListen(); err != nil {
-		logger.Get().Fatalf("start listening failed, %v", err)
-	}
-
-	// 启动 http 服务.
-	appInst.startHttp()
+	// 启动流程: 按序执行, 任一步骤失败立即中断.
+	return orchestrator.Start(
+		app.Task{Name: "before-start", Run: func() error {
+			return applifecycle.Run(applifecycle.BeforeStart, applifecycle.FailFast)
+		}},
+		app.Task{Name: "redis", Run: appInst.startRedis},
+		app.Task{Name: "crypto", Run: appInst.initCrypto},
+		app.Task{Name: "actor", Run: appInst.startActor},
+		app.Task{Name: "node-selector", Run: appInst.initNodeSelector},
+		app.Task{Name: "cluster", Run: appInst.startCluster},
+		app.Task{Name: "listen", Run: appInst.startListen},
+		app.Task{Name: "http", Run: appInst.startHttp},
+	)
 }
 
-// Stop 停止应用.
+// Stop 停机, 按序执行停机流程, 单步失败仅通告不中断.
 func Stop() {
-	// 停止 http 服务.
-	appInst.stopHttp()
+	appOrch.Stop(
+		app.Task{Name: "before-stop", Run: func() error {
+			return applifecycle.Run(applifecycle.BeforeStop, applifecycle.ContinueAll)
+		}},
+		app.Task{Name: "http", Run: appInst.stopHttp},
+		app.Task{Name: "listen", Run: appInst.stopListen},
+		app.Task{Name: "agents", Run: appInst.stopAllAgents},
+		app.Task{Name: "actor", Run: appInst.stopActor},
+		app.Task{Name: "cluster", Run: appInst.stopCluster},
+		app.Task{Name: "redis", Run: appInst.closeRedis},
+	)
+}
 
-	// 停止对 c 端监听服务.
-	appInst.stopListen()
-
-	// 停止所有 agent.
-	appInst.stopAllAgents()
-
-	// 停止 Actor 服务.
-	appInst.stopActor()
-
-	// 停止 cluster.
-	appInst.stopCluster()
-
-	if appInst.redisClient != nil {
-		if err := appInst.redisClient.Close(); err != nil {
-			logger.Get().Errorf("close redis failed, %v", err)
-		}
+// startRedis 初始化 redis 客户端.
+func (a *appImpl) startRedis() error {
+	c, err := redis.NewClient(a.config.DB.Redis)
+	if err != nil {
+		return pkgerrors.WithMessage(err, "new redis client")
 	}
+	a.redisClient = c
+	return nil
+}
+
+// closeRedis 关闭 redis 客户端.
+func (a *appImpl) closeRedis() error {
+	if a.redisClient == nil {
+		return nil
+	}
+	if err := a.redisClient.Close(); err != nil {
+		return pkgerrors.WithMessage(err, "close redis")
+	}
+	return nil
 }
 
 // initCrypto 初始化加密工具.
-func (a *app) initCrypto() error {
+func (a *appImpl) initCrypto() error {
 	if secretDecryptor, err := icrypto.CreateRSADecryptor(); err != nil {
 		return pkgerrors.WithMessage(err, "create secret decryptor")
 	} else {
@@ -142,9 +143,16 @@ func (a *app) initCrypto() error {
 	return nil
 }
 
+// initNodeSelector 初始化节点路由选择器.
+func (a *appImpl) initNodeSelector() error {
+	a.nodeSelector = router.NewNodeSelector(noderouter.NewRendezvousSelector())
+	return nil
+}
+
 // stopAllAgents 停止所有 agent.
-func (a *app) stopAllAgents() {
+func (a *appImpl) stopAllAgents() error {
 	internal.StopAllAgents()
+	return nil
 }
 
 // Config 获取配置.

@@ -12,6 +12,7 @@ import (
 	"github.com/godyy/ggskit/base/env"
 	_ "github.com/godyy/ggskit/base/env"
 	"github.com/godyy/ggskit/base/flags"
+	app "github.com/godyy/ggskit/infra/app"
 	pkgerrors "github.com/pkg/errors"
 )
 
@@ -19,66 +20,104 @@ var (
 	cfg         *config.Config // 配置
 	redisClient redis.Client   // redis 客户端
 	mongoClient *mongo.Client  // mongo 客户端
+
+	appOrch *app.App // 启动/停机编排器.
 )
 
-// Start 启动
-func Start() {
+// Start 启动应用, 启动流程任一步骤失败立即返回错误.
+func Start() error {
 	// 解析flag
 	flags.Parse()
 	defer flags.Reset()
 
 	// 加载配置.
-	if c, err := config.Load(configPath()); err != nil {
-		panic(pkgerrors.WithMessage(err, "load config"))
-	} else {
-		cfg = c
+	c, err := config.Load(configPath())
+	if err != nil {
+		return pkgerrors.WithMessage(err, "load config")
 	}
+	cfg = c
 
 	// 初始化日志工具.
 	logger.Init(cfg.Log)
 
-	// 启动前回调.
-	applifecycle.BeforeStart()
-
-	// 初始化 redis.
-	redisCli, err := redis.NewClient(cfg.DB.Redis)
+	// 构造启动/停机编排器.
+	orchestrator, err := app.New(app.Config{Logger: logger.Get()})
 	if err != nil {
-		logger.Get().Fatalf("init redis failed, %v", err)
+		return pkgerrors.WithMessage(err, "new orchestrator")
 	}
-	redisClient = redisCli
+	appOrch = orchestrator
 
-	// 初始化 mongo.
-	cli, err := mongo.Connect(cfg.DB.Mongo)
-	if err != nil {
-		logger.Get().Fatalf("init mongo failed, %v", err)
-	}
-	mongoClient = cli
-
-	// 初始化 repo.
-	repo.Init(mongoClient)
-
-	// 启动 Actor
-	if err := startActor(); err != nil {
-		logger.Get().Fatalf("start actor failed, %v", err)
-	}
-
-	// 启动http服务.
-	startHttp()
+	// 启动流程: 按序执行, 任一步骤失败立即中断.
+	return orchestrator.Start(
+		app.Task{Name: "before-start", Run: func() error {
+			return applifecycle.Run(applifecycle.BeforeStart, applifecycle.FailFast)
+		}},
+		app.Task{Name: "redis", Run: startRedis},
+		app.Task{Name: "mongo", Run: startMongo},
+		app.Task{Name: "repo", Run: initRepo},
+		app.Task{Name: "actor", Run: startActor},
+		app.Task{Name: "http", Run: startHttp},
+	)
 }
 
-// Stop 停机.
+// Stop 停机, 按序执行停机流程, 单步失败仅通告不中断.
 func Stop() {
-	stopHttp()
-	if mongoClient != nil {
-		if err := mongoClient.Disconnect(context.Background()); err != nil {
-			logger.Get().Errorf("disconnect mongo failed, %v", err)
-		}
+	appOrch.Stop(
+		app.Task{Name: "before-stop", Run: func() error {
+			return applifecycle.Run(applifecycle.BeforeStop, applifecycle.ContinueAll)
+		}},
+		app.Task{Name: "http", Run: stopHttp},
+		app.Task{Name: "mongo", Run: closeMongo},
+		app.Task{Name: "redis", Run: closeRedis},
+	)
+}
+
+// startRedis 初始化 redis 客户端.
+func startRedis() error {
+	c, err := redis.NewClient(cfg.DB.Redis)
+	if err != nil {
+		return pkgerrors.WithMessage(err, "new redis client")
 	}
-	if redisClient != nil {
-		if err := redisClient.Close(); err != nil {
-			logger.Get().Errorf("close redis failed, %v", err)
-		}
+	redisClient = c
+	return nil
+}
+
+// startMongo 初始化 mongo 客户端.
+func startMongo() error {
+	c, err := mongo.Connect(cfg.DB.Mongo)
+	if err != nil {
+		return pkgerrors.WithMessage(err, "connect mongo")
 	}
+	mongoClient = c
+	return nil
+}
+
+// initRepo 初始化 repo.
+func initRepo() error {
+	repo.Init(mongoClient)
+	return nil
+}
+
+// closeMongo 关闭 mongo 客户端.
+func closeMongo() error {
+	if mongoClient == nil {
+		return nil
+	}
+	if err := mongoClient.Disconnect(context.Background()); err != nil {
+		return pkgerrors.WithMessage(err, "disconnect mongo")
+	}
+	return nil
+}
+
+// closeRedis 关闭 redis 客户端.
+func closeRedis() error {
+	if redisClient == nil {
+		return nil
+	}
+	if err := redisClient.Close(); err != nil {
+		return pkgerrors.WithMessage(err, "close redis")
+	}
+	return nil
 }
 
 // Config 返回配置.

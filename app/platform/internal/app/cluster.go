@@ -13,7 +13,7 @@ import (
 )
 
 // startCluster 启动集群相关.
-func (a *app) startCluster() error {
+func (a *appImpl) startCluster() error {
 	// 获取IP地址
 	ip := utils.ResolveLocalIPv4()
 
@@ -47,18 +47,19 @@ func (a *app) startCluster() error {
 	return nil
 }
 
-func (a *app) stopCluster() {
+func (a *appImpl) stopCluster() error {
 	a.cluster.Stop()
+	return nil
 }
 
 // OnNodeBytes 处理节点字节数据.
 // 当节点字节数据到达时，会调用此方法.
-func (a *app) OnNodeBytes(remoteNodeId string, data []byte) error {
+func (a *appImpl) OnNodeBytes(remoteNodeId string, data []byte) error {
 	return a.actorService.HandlePacket(remoteNodeId, data)
 }
 
 // OnNodeEvents 处理节点变更事件.
-func (a *app) OnNodeEvents(events []cluster.NodeEvent) {
+func (a *appImpl) OnNodeEvents(events []cluster.NodeEvent) {
 	if a.actorRouter == nil {
 		return
 	}
@@ -66,7 +67,7 @@ func (a *app) OnNodeEvents(events []cluster.NodeEvent) {
 }
 
 // OnNodesSync 处理节点全量同步事件.
-func (a *app) OnNodesSync(nodes []*cluster.Node) {
+func (a *appImpl) OnNodesSync(nodes []*cluster.Node) {
 	if a.actorRouter == nil {
 		return
 	}

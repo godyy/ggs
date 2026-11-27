@@ -14,7 +14,7 @@ import (
 	pkgerrors "github.com/pkg/errors"
 )
 
-func (a *app) startActor() error {
+func (a *appImpl) startActor() error {
 	// 创建注册表.
 	var err error
 	a.actorRegistry, err = actor.CreateRegistry(&actor.RegistryConfig{
@@ -33,38 +33,39 @@ func (a *app) startActor() error {
 	return nil
 }
 
-func (a *app) stopActor() {
+func (a *appImpl) stopActor() error {
 	a.actorClient.Stop()
+	return nil
 }
 
 // GetActorRegistry 获取 Actor 注册表.
-func (a *app) GetActorRegistry() gactor.ActorRegistry {
+func (a *appImpl) GetActorRegistry() gactor.ActorRegistry {
 	return a.actorRegistry
 }
 
 // GetNetAgent 获取网络代理.
-func (a *app) GetNetAgent() gactor.NetAgent {
+func (a *appImpl) GetNetAgent() gactor.NetAgent {
 	return a
 }
 
 // GetBytesManager 获取字节切片管理器.
-func (a *app) GetBytesManager() gactor.BytesManager {
+func (a *appImpl) GetBytesManager() gactor.BytesManager {
 	return a
 }
 
 // Send2Node 向集群中 nodeId 指向的节点发送字节数据.
-func (a *app) Send2Node(nodeId string, b []byte) error {
+func (a *appImpl) Send2Node(nodeId string, b []byte) error {
 	return a.cluster.Send2Node(nodeId, b)
 }
 
-func (a *app) GetBytes(cap int) []byte {
+func (a *appImpl) GetBytes(cap int) []byte {
 	return make([]byte, 0, cap)
 }
 
-func (a *app) PutBytes(b []byte) {}
+func (a *appImpl) PutBytes(b []byte) {}
 
 // HandleResponse 处理 ClientResponse.
-func (a *app) HandleResponse(resp gactor.ClientResponse) {
+func (a *appImpl) HandleResponse(resp gactor.ClientResponse) {
 	agent := internal.GetAgent(resp.ID)
 	if agent == nil {
 		return
@@ -84,7 +85,7 @@ func (a *app) HandleResponse(resp gactor.ClientResponse) {
 }
 
 // HandlePush 处理 ClientPush.
-func (a *app) HandlePush(push gactor.ClientPush) {
+func (a *appImpl) HandlePush(push gactor.ClientPush) {
 	agent := internal.GetAgent(push.ID)
 	if agent == nil {
 		return
@@ -98,7 +99,7 @@ func (a *app) HandlePush(push gactor.ClientPush) {
 }
 
 // HandleDisconnect 处理 Actor 断开连接.
-func (a *app) HandleDisconnect(id int64, sid uint32) {
+func (a *appImpl) HandleDisconnect(id int64, sid uint32) {
 	agent := internal.GetAgent(id)
 	if agent == nil {
 		return

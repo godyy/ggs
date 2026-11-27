@@ -72,7 +72,7 @@ func reserveMigrationTargets(ctx context.Context, targets []actor.WorkerReadines
 }
 
 // registerMigrationHTTP 注册仅 worker 可用的迁移管理接口。
-func (a *app) registerMigrationHTTP(mux *http.ServeMux) {
+func (a *appImpl) registerMigrationHTTP(mux *http.ServeMux) {
 	if !a.env.IsWorker() {
 		return
 	}
@@ -83,7 +83,7 @@ func (a *app) registerMigrationHTTP(mux *http.ServeMux) {
 }
 
 // checkMigrationAuth 校验迁移管理接口的 Bearer Token。
-func (a *app) checkMigrationAuth(w http.ResponseWriter, r *http.Request) bool {
+func (a *appImpl) checkMigrationAuth(w http.ResponseWriter, r *http.Request) bool {
 	expected := a.config.Migration.AdminToken
 	if expected == "" {
 		http.Error(w, "migration admin token is not configured", http.StatusServiceUnavailable)
@@ -100,7 +100,7 @@ func (a *app) checkMigrationAuth(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // handleMigrationStart 预约目标、排空源 worker 并启动 gactor 全量迁移。
-func (a *app) handleMigrationStart(w http.ResponseWriter, r *http.Request) {
+func (a *appImpl) handleMigrationStart(w http.ResponseWriter, r *http.Request) {
 	if !a.checkMigrationAuth(w, r) {
 		return
 	}
@@ -177,7 +177,7 @@ func (a *app) handleMigrationStart(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleMigrationStatus 返回当前 worker 的 gactor 迁移快照。
-func (a *app) handleMigrationStatus(w http.ResponseWriter, r *http.Request) {
+func (a *appImpl) handleMigrationStatus(w http.ResponseWriter, r *http.Request) {
 	if !a.checkMigrationAuth(w, r) {
 		return
 	}
@@ -185,7 +185,7 @@ func (a *app) handleMigrationStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleMigrationFinishForward 在迁移收敛后关闭源端转发。
-func (a *app) handleMigrationFinishForward(w http.ResponseWriter, r *http.Request) {
+func (a *appImpl) handleMigrationFinishForward(w http.ResponseWriter, r *http.Request) {
 	if !a.checkMigrationAuth(w, r) {
 		return
 	}
@@ -197,7 +197,7 @@ func (a *app) handleMigrationFinishForward(w http.ResponseWriter, r *http.Reques
 }
 
 // handleMigrationFinalize 回收源 worker 中已迁移的 Actor。
-func (a *app) handleMigrationFinalize(w http.ResponseWriter, r *http.Request) {
+func (a *appImpl) handleMigrationFinalize(w http.ResponseWriter, r *http.Request) {
 	if !a.checkMigrationAuth(w, r) {
 		return
 	}
@@ -211,7 +211,7 @@ func (a *app) handleMigrationFinalize(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateMigrationTarget 校验全局 worker 目标在线、兼容且仍处于 standby 状态。
-func (a *app) validateMigrationTarget(ctx context.Context, targetNodeID string) (actor.WorkerReadiness, error) {
+func (a *appImpl) validateMigrationTarget(ctx context.Context, targetNodeID string) (actor.WorkerReadiness, error) {
 	if targetNodeID == "" || targetNodeID == selfNode("").GetNodeId() {
 		return actor.WorkerReadiness{}, errors.New("migration target is invalid")
 	}
@@ -235,7 +235,7 @@ func (a *app) validateMigrationTarget(ctx context.Context, targetNodeID string) 
 }
 
 // reserveMigrationTarget 原子预约 standby 目标，使其进入 receiving 状态。
-func (a *app) reserveMigrationTarget(ctx context.Context, target actor.WorkerReadiness, migrationID string) error {
+func (a *appImpl) reserveMigrationTarget(ctx context.Context, target actor.WorkerReadiness, migrationID string) error {
 	// standby -> receiving：目标保持在线但不会被 agent 选择。
 	ok, err := a.migrationStore.TransitionWorkerState(
 		ctx,
@@ -256,7 +256,7 @@ func (a *app) reserveMigrationTarget(ctx context.Context, target actor.WorkerRea
 }
 
 // activateMigrationTarget 在迁移收敛后原子开放目标接入。
-func (a *app) activateMigrationTarget(ctx context.Context, target actor.WorkerReadiness, migrationID string) error {
+func (a *appImpl) activateMigrationTarget(ctx context.Context, target actor.WorkerReadiness, migrationID string) error {
 	// receiving -> serving：仅当前迁移任务可在收敛后开放目标接入。
 	ok, err := a.migrationStore.TransitionWorkerState(
 		ctx,
@@ -277,7 +277,7 @@ func (a *app) activateMigrationTarget(ctx context.Context, target actor.WorkerRe
 }
 
 // releaseMigrationTarget 释放本次失败迁移预约的目标。
-func (a *app) releaseMigrationTarget(ctx context.Context, target actor.WorkerReadiness, migrationID string) {
+func (a *appImpl) releaseMigrationTarget(ctx context.Context, target actor.WorkerReadiness, migrationID string) {
 	// 失败回滚只释放本次预约，避免误释放被其他流程接管后的目标。
 	if ok, err := a.migrationStore.TransitionWorkerState(
 		ctx,
@@ -295,7 +295,7 @@ func (a *app) releaseMigrationTarget(ctx context.Context, target actor.WorkerRea
 }
 
 // transitionSelfWorkerState 原子更新源 worker 的接入状态。
-func (a *app) transitionSelfWorkerState(ctx context.Context, from actor.WorkerAdmissionState, fromMigrationID string, to actor.WorkerAdmissionState, toMigrationID string) error {
+func (a *appImpl) transitionSelfWorkerState(ctx context.Context, from actor.WorkerAdmissionState, fromMigrationID string, to actor.WorkerAdmissionState, toMigrationID string) error {
 	// 用任务 ID 区分并发迁移，避免失败请求回滚其他任务的源状态。
 	ok, err := a.migrationStore.TransitionWorkerState(
 		ctx,

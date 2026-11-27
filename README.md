@@ -70,6 +70,7 @@ internal/
 - **Actor 迁移**：三阶段（接管 → 转发 → 清理），规划函数基于**冻结计划**、租约保证幂等，支持动态扩容/缩容。
 - **泛型**：仅作为边界处的**类型安全外壳**（handler 包装、模型基类、`CtxK`/`CbCtx`），运行时核心保持接口化，对性能无实质影响。
 - **可观测性**：Actor 日志按 **traceId 调用链**串联（`base/trace` 生成 128 位 TraceID，随 S2S 负载头在 Actor/节点间透传，异步回调还原、定时器新建 traceId）；并暴露 Prometheus 指标（`/metrics`：Actor/定时器数量、RPC/Cast 事件、迁移事件、请求量与处理延迟）。
+- **启动/停机编排**：`ggskit/infra/app` 以有序 `Task` 列表编排流程——启动 **fail-fast**（任一步骤出错即中断），停机 **best-effort**（出错仅通告不中断）；各服务在接线处显式声明流程，模块级前后置钩子经 `internal/base/lifecycle` 注册。
 
 ---
 

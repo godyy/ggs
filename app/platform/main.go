@@ -7,7 +7,9 @@ import (
 )
 
 func main() {
-	app.Start()
+	if err := app.Start(); err != nil {
+		panic(err)
+	}
 	utils.ListenShutdown()
 	app.Stop()
 }

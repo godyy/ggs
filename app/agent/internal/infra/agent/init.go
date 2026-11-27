@@ -11,6 +11,7 @@ import (
 	inet "github.com/godyy/ggs/internal/base/net"
 	authjwt "github.com/godyy/ggskit/base/auth/jwt"
 	codecc2s "github.com/godyy/ggskit/base/codec/c2s"
+	pkgerrors "github.com/pkg/errors"
 )
 
 var (
@@ -31,19 +32,22 @@ func init() {
 		return nil
 	}
 
-	lifecycle.RegisterBeforeStart(func() {
-		initTokenKey()
+	lifecycle.Register(lifecycle.BeforeStart, func() error {
+		if err := initTokenKey(); err != nil {
+			return err
+		}
 		initPacketReadWriter()
+		return nil
 	})
 }
 
-func initTokenKey() {
+func initTokenKey() error {
 	pubKey, err := authjwt.LoadPubKey(app.Config().TokenKeyPath)
 	if err != nil {
-		loggerInst.Fatal("load token key, %v", err)
-		return
+		return pkgerrors.WithMessage(err, "load token key")
 	}
 	tokenKey = pubKey
+	return nil
 }
 
 func initPacketReadWriter() {

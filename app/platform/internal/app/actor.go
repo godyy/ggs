@@ -10,7 +10,7 @@ import (
 	pkgerrors "github.com/pkg/errors"
 )
 
-func (a *app) startActor() error {
+func (a *appImpl) startActor() error {
 	selfNodeId := cluster.MakeNodeID(consts.NodePlatform, nodeutil.MakeServerNodeName(Env().ServerID()))
 
 	// 创建注册表.
@@ -55,42 +55,42 @@ func (a *app) startActor() error {
 	return nil
 }
 
-func (a *app) stopActor() {
-	a.actorService.Stop()
+func (a *appImpl) stopActor() error {
+	return a.actorService.Stop()
 }
 
 // GetActorRegistry 获取 Actor 注册表.
-func (a *app) GetActorRegistry() gactor.ActorRegistry {
+func (a *appImpl) GetActorRegistry() gactor.ActorRegistry {
 	return a.actorRegistry
 }
 
 // GetActorRouter 获取 Actor 路由.
-func (a *app) GetActorRouter() gactor.ActorRouter {
+func (a *appImpl) GetActorRouter() gactor.ActorRouter {
 	return a.actorRouter
 }
 
 // GetNetAgent 获取网络代理.
-func (a *app) GetNetAgent() gactor.NetAgent {
+func (a *appImpl) GetNetAgent() gactor.NetAgent {
 	return a
 }
 
 // GetPacketCodec 获取数据包编解码器.
-func (a *app) GetPacketCodec() gactor.PacketCodec {
+func (a *appImpl) GetPacketCodec() gactor.PacketCodec {
 	return a.actorCodec
 }
 
 // GetTimeSystem 获取时间系统.
-func (a *app) GetTimeSystem() gactor.TimeSystem {
+func (a *appImpl) GetTimeSystem() gactor.TimeSystem {
 	return gactor.DefTimeSystem
 }
 
 // GetMonitor 获取监控器.
-func (a *app) GetMonitor() gactor.ServiceMonitor {
+func (a *appImpl) GetMonitor() gactor.ServiceMonitor {
 	return nil
 }
 
 // Send2Node 发送字节数据 b 到 nodeId 指定的节点.
-func (a *app) Send2Node(nodeId string, b []byte) error {
+func (a *appImpl) Send2Node(nodeId string, b []byte) error {
 	return a.cluster.Send2Node(nodeId, b)
 }
 

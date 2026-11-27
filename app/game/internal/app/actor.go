@@ -24,7 +24,7 @@ func ActorService() *actor.Service {
 	return appInst.actorService
 }
 
-func (a *app) startActor() error {
+func (a *appImpl) startActor() error {
 	selfNodeID := selfNode("").GetNodeId()
 
 	if a.env.IsWorker() {
@@ -120,7 +120,7 @@ func (a *app) startActor() error {
 }
 
 // migrationConfig 构造 worker 使用的 gactor 迁移并发限制。
-func (a *app) migrationConfig() gactor.MigrationConfig {
+func (a *appImpl) migrationConfig() gactor.MigrationConfig {
 	cfg := a.config.Migration
 	return gactor.MigrationConfig{
 		MaxConcurrentActors:   cfg.MaxConcurrentActors,
@@ -129,7 +129,7 @@ func (a *app) migrationConfig() gactor.MigrationConfig {
 }
 
 // startGlobalActors 启动全局Actor.
-func (a *app) startGlobalActors() error {
+func (a *appImpl) startGlobalActors() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute*1)
 	defer cancel()
 
@@ -151,11 +151,11 @@ func (a *app) startGlobalActors() error {
 	return nil
 }
 
-func (a *app) stopActor() {
-	a.actorService.Stop()
+func (a *appImpl) stopActor() error {
+	return a.actorService.Stop()
 }
 
-func (a *app) actorAsyncSaveCallback(uid gactor.ActorUID, err error) {
+func (a *appImpl) actorAsyncSaveCallback(uid gactor.ActorUID, err error) {
 	if castErr := a.actorService.Cast(uid, &pbs2s.ActorSaveResultNtf{
 		Success: err == nil,
 	}); castErr != nil {
@@ -168,32 +168,32 @@ func (a *app) actorAsyncSaveCallback(uid gactor.ActorUID, err error) {
 }
 
 // GetActorRegistry 获取 Actor 注册表.
-func (a *app) GetActorRegistry() gactor.ActorRegistry {
+func (a *appImpl) GetActorRegistry() gactor.ActorRegistry {
 	return a.actorRegistry
 }
 
 // GetActorRouter 获取 Actor 路由.
-func (a *app) GetActorRouter() gactor.ActorRouter {
+func (a *appImpl) GetActorRouter() gactor.ActorRouter {
 	return a.actorRouter
 }
 
 // GetNetAgent 获取网络代理.
-func (a *app) GetNetAgent() gactor.NetAgent {
+func (a *appImpl) GetNetAgent() gactor.NetAgent {
 	return a
 }
 
 // GetPacketCodec 获取数据包编解码器.
-func (a *app) GetPacketCodec() gactor.PacketCodec {
+func (a *appImpl) GetPacketCodec() gactor.PacketCodec {
 	return a.actorCodec
 }
 
 // GetTimeSystem 获取时间系统.
-func (a *app) GetTimeSystem() gactor.TimeSystem {
+func (a *appImpl) GetTimeSystem() gactor.TimeSystem {
 	return gactor.DefTimeSystem
 }
 
 // GetMonitor 获取监控器.
-func (a *app) GetMonitor() gactor.ServiceMonitor {
+func (a *appImpl) GetMonitor() gactor.ServiceMonitor {
 	// 未启用指标采集时返回 nil, 避免无意义的上报开销.
 	if a.actorMetrics == nil {
 		return nil
@@ -202,6 +202,6 @@ func (a *app) GetMonitor() gactor.ServiceMonitor {
 }
 
 // Send2Node 发送字节数据 b 到 nodeId 指定的节点.
-func (a *app) Send2Node(nodeId string, b []byte) error {
+func (a *appImpl) Send2Node(nodeId string, b []byte) error {
 	return a.cluster.Send2Node(nodeId, b)
 }

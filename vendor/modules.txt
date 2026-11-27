@@ -149,7 +149,7 @@ github.com/godyy/gexcels/export/data
 github.com/godyy/gexcels/internal/log
 github.com/godyy/gexcels/internal/utils
 github.com/godyy/gexcels/parse
-# github.com/godyy/ggskit v0.2.20
+# github.com/godyy/ggskit v0.2.21
 ## explicit; go 1.25.0
 github.com/godyy/ggskit/base/auth/jwt
 github.com/godyy/ggskit/base/codec/c2s
@@ -168,6 +168,7 @@ github.com/godyy/ggskit/base/protocol
 github.com/godyy/ggskit/base/trace
 github.com/godyy/ggskit/infra/actor
 github.com/godyy/ggskit/infra/actor/metrics
+github.com/godyy/ggskit/infra/app
 github.com/godyy/ggskit/infra/cluster
 github.com/godyy/ggskit/infra/mongobd
 github.com/godyy/ggskit/infra/monitor
