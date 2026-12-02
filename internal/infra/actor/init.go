@@ -11,22 +11,24 @@ import (
 
 // InitConfig 初始化配置.
 type InitConfig struct {
-	Persist           *persist.InitConfig // 持久化配置
-	DB                string              // 数据库名
-	AsyncSaveCallback AsyncSaveCallback   // 异步存储回调
-	ActorSaveDelay    time.Duration       // actor 保存延迟
-	MigrationStore    *MigrationStore     // 迁移快照存储
-	ServerStore       *ServerStore        // Player 稳定区服归属存储
-	RequestObserver   RequestObserver     // 请求指标观察者, 为 nil 时不采集
+	Persist              *persist.InitConfig // 持久化配置
+	DB                   string              // 数据库名
+	AsyncSaveCallback    AsyncSaveCallback   // 异步存储回调
+	ActorSaveDelay       time.Duration       // actor 保存延迟
+	MigrationStore       *MigrationStore     // 迁移快照存储
+	ServerStore          *ServerStore        // Player 稳定区服归属存储
+	RequestObserver      RequestObserver     // 请求指标观察者, 为 nil 时不采集
+	SlowRequestThreshold time.Duration       // 慢请求日志阈值, <=0 时不记录
 }
 
 var (
-	initialized       bool              // 是否初始化
-	db                string            // 数据库名
-	asyncSaveCallback AsyncSaveCallback // 异步存储回调
-	actorSaveDelay    time.Duration     // actor 保存延迟
-	migrationStore    *MigrationStore   // 迁移快照存储
-	serverStore       *ServerStore      // Player 稳定区服归属存储
+	initialized          bool              // 是否初始化
+	db                   string            // 数据库名
+	asyncSaveCallback    AsyncSaveCallback // 异步存储回调
+	actorSaveDelay       time.Duration     // actor 保存延迟
+	migrationStore       *MigrationStore   // 迁移快照存储
+	serverStore          *ServerStore      // Player 稳定区服归属存储
+	slowRequestThreshold time.Duration     // 慢请求日志阈值, <=0 时不记录
 )
 
 // Init 初始化.
@@ -41,6 +43,7 @@ func Init(cfg *InitConfig) {
 	migrationStore = cfg.MigrationStore
 	serverStore = cfg.ServerStore
 	requestObserver = cfg.RequestObserver
+	slowRequestThreshold = cfg.SlowRequestThreshold
 	actorSugarUtil = actor.NewActorSugarUtil(ProtoRegistry)
 	contextSugarUtil = actor.NewContextSugarUtil(ProtoRegistry)
 	initialized = true

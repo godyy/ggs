@@ -84,3 +84,7 @@ BuildVersion = "dev"
 ProtocolVersion = "v1"
 MaxConcurrentActors = 16
 MaxConcurrentForwards = 256
+
+# Actor 相关配置
+[Actor]
+SlowRequestThreshold = "200ms"  # 慢请求日志阈值, <=0 时不记录

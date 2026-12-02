@@ -50,6 +50,9 @@ type Config struct {
 
 		// SaveRetryDelay 保存重试延迟.
 		SaveRetryDelay time.Duration
+
+		// SlowRequestThreshold 慢请求日志阈值; 请求处理耗时达到该阈值时记录慢日志, <=0 时不记录.
+		SlowRequestThreshold time.Duration
 	}
 
 	// Migration 仅在 worker 角色生效.

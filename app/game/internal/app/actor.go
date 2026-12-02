@@ -74,12 +74,13 @@ func (a *appImpl) startActor() error {
 
 	// 初始化 Actor；Player 会通过 ServerStore 取得其所属区服。
 	actor.Init(&actor.InitConfig{
-		Persist:           &persist.InitConfig{BD: a.mongobd},
-		DB:                a.env.DB(),
-		AsyncSaveCallback: a.actorAsyncSaveCallback,
-		MigrationStore:    a.migrationStore,
-		ServerStore:       a.actorServerStore,
-		RequestObserver:   requestObserver,
+		Persist:              &persist.InitConfig{BD: a.mongobd},
+		DB:                   a.env.DB(),
+		AsyncSaveCallback:    a.actorAsyncSaveCallback,
+		MigrationStore:       a.migrationStore,
+		ServerStore:          a.actorServerStore,
+		RequestObserver:      requestObserver,
+		SlowRequestThreshold: a.config.Actor.SlowRequestThreshold,
 	})
 	a.actorRouter = actor.NewRouter(actor.RouterConfig{ServerStore: a.actorServerStore})
 	a.actorRouter.SetNodes([]*cluster.Node{
