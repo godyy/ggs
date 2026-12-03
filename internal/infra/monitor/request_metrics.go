@@ -7,8 +7,8 @@ import (
 	prom "github.com/prometheus/client_golang/prometheus"
 )
 
-// requestMetricsNamespace 请求指标的命名空间.
-const requestMetricsNamespace = "ggs"
+// MetricsNamespace 本项目 Prometheus 指标的统一命名空间, Actor 相关指标共用.
+const MetricsNamespace = "ggs"
 
 // requestDurationBuckets 请求处理耗时(秒)的分桶.
 var requestDurationBuckets = []float64{0.0001, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5}
@@ -24,12 +24,12 @@ type RequestMetrics struct {
 func NewRequestMetrics(registry prom.Registerer) (*RequestMetrics, error) {
 	m := &RequestMetrics{
 		requestTotal: prom.NewCounterVec(prom.CounterOpts{
-			Namespace: requestMetricsNamespace,
+			Namespace: MetricsNamespace,
 			Name:      "actor_request_total",
 			Help:      "Actor 请求累计次数, 按请求类别与消息类型细分.",
 		}, []string{"category", "message"}),
 		requestDuration: prom.NewHistogramVec(prom.HistogramOpts{
-			Namespace: requestMetricsNamespace,
+			Namespace: MetricsNamespace,
 			Name:      "actor_request_duration_seconds",
 			Help:      "Actor 请求处理耗时(秒), 按请求类别与消息类型细分.",
 			Buckets:   requestDurationBuckets,

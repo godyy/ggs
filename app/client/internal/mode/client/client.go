@@ -134,6 +134,25 @@ func (c *Client) sendReq(msg proto.Message) (proto.Message, error) {
 	}
 }
 
+// burstReq 连续发送 count 条相同请求, 不等待回复.
+// 用于压测: 单连接快速灌入大量请求, 制造目标 Actor 信箱积压.
+func (c *Client) burstReq(msg proto.Message, count int) error {
+	c.mtx.Lock()
+	defer c.mtx.Unlock()
+
+	if c.stream == nil {
+		return pkgerrors.New("not connected")
+	}
+
+	for i := 0; i < count; i++ {
+		seq := c.genSeq()
+		if err := c.stream.SendReq(seq, msg); err != nil {
+			return pkgerrors.WithMessagef(err, "send burst request, seq %d", seq)
+		}
+	}
+	return nil
+}
+
 // sendReq 泛型封装
 func sendReq[Req, Resp proto.Message](c *Client, req Req) (r Resp, err error) {
 	var resp proto.Message

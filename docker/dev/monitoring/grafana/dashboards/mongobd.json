@@ -1,0 +1,80 @@
+{
+  "uid": "ggs-mongobd",
+  "title": "GGS Mongobd 后台队列",
+  "tags": ["ggs", "mongobd", "infra"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "label": "节点",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "definition": "label_values(ggs_mongobd_queue_capacity, instance)",
+        "query": { "query": "label_values(ggs_mongobd_queue_capacity, instance)", "refId": "StandardVariableQuery" },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": { "selected": true, "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "待执行队列深度 (worker, 积压说明 Mongo 执行慢)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ggs_mongobd_queue_length{instance=~\"$instance\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "回调队列深度 (积压说明回调消费慢)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ggs_mongobd_callback_queue_length{instance=~\"$instance\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "队列利用率 (待执行 / 回调)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ggs_mongobd_queue_length{instance=~\"$instance\"} / ggs_mongobd_queue_capacity{instance=~\"$instance\"}",
+          "legendFormat": "worker {{instance}}"
+        },
+        {
+          "refId": "B",
+          "expr": "ggs_mongobd_callback_queue_length{instance=~\"$instance\"} / ggs_mongobd_callback_queue_capacity{instance=~\"$instance\"}",
+          "legendFormat": "callback {{instance}}"
+        }
+      ]
+    }
+  ]
+}

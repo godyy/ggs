@@ -189,13 +189,16 @@ func (p *Player) onHeartbeatTimer(args gactor.ActorTimerArgs) {
 }
 
 func init() {
+	params := getMailboxParams(actor.CategoryPlayer)
 	registerDefine(gactor.NewCActorDefine(gactor.CActorDefineConfig{
-		Name:              actor.CategoryPlayer.String(),
-		Category:          actor.CategoryPlayer.ActorCategory(),
-		Priority:          99,
-		PriMessageBoxSize: 10,
-		MessageBoxSize:    10,
-		RecycleTime:       time.Minute * 30,
+		Name:                   actor.CategoryPlayer.String(),
+		Category:               actor.CategoryPlayer.ActorCategory(),
+		Priority:               99,
+		PriMessageBoxSize:      params.PriMessageBoxSize,
+		MessageBoxSize:         params.MessageBoxSize,
+		MailboxWaterLevel:      params.MailboxWaterLevel,
+		MailboxResetWaterLevel: params.MailboxResetWaterLevel,
+		RecycleTime:            time.Minute * 30,
 		BehaviorCreator: func(c gactor.CActor) gactor.CActorBehavior {
 			return NewPlayer(c)
 		},

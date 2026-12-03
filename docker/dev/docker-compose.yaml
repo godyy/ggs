@@ -233,6 +233,44 @@ services:
     networks:
       - ggs_network
 
+  # Prometheus: 抓取 game 指标并评估 Actor 信箱积压告警
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: ggs_prometheus
+    restart: unless-stopped
+    depends_on:
+      - game
+    ports:
+      - "${GGS_PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    networks:
+      - ggs_network
+
+  # Grafana: 预置 Prometheus 数据源与 Actor 信箱积压看板
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: ggs_grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    ports:
+      - "${GGS_GRAFANA_PORT:-3000}:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks:
+      - ggs_network
+
 # 数据卷
 volumes:
   redis_data:
@@ -242,6 +280,10 @@ volumes:
   mongodb_config:
     driver: local
   etcd_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
     driver: local
 
 # 网络

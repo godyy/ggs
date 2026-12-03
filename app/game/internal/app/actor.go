@@ -14,7 +14,6 @@ import (
 	"github.com/godyy/ggs/internal/infra/monitor"
 	gactorMetrics "github.com/godyy/ggskit/infra/actor/metrics"
 	"github.com/godyy/ggskit/infra/cluster"
-	ggprom "github.com/godyy/ggskit/infra/monitor/prometheus"
 	pkgerrors "github.com/pkg/errors"
 	"go.uber.org/zap"
 )
@@ -50,12 +49,14 @@ func (a *appImpl) startActor() error {
 		return pkgerrors.WithMessage(err, "new actor server store")
 	}
 
-	// 启用指标采集时初始化采集器, 复用同一注册表暴露 /metrics.
+	// 启用指标采集时初始化采集器, 复用共享注册表暴露 /metrics.
 	var requestObserver actor.RequestObserver
 	if a.config.EnableMetrics {
-		registry := ggprom.NewRegistry()
+		registry := a.metricsRegistry
 		a.actorMetrics, err = gactorMetrics.New(&gactorMetrics.Config{
 			Registry: registry,
+			// 统一命名空间, 与请求指标 ggs_actor_request_* 保持一致.
+			Namespace: monitor.MetricsNamespace,
 			CategoryLabeler: func(category gactor.ActorCategory) string {
 				return actor.Category(category).String()
 			},

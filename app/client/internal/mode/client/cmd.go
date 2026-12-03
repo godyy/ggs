@@ -5,6 +5,7 @@ import (
 	"log"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/chzyer/readline"
@@ -145,14 +146,68 @@ func init() {
 			},
 			autoCompleter: genSendreqAutoCompleter(),
 		},
+		&cmd{
+			name:  "burst",
+			desc:  "burst-send the same request N times without waiting (load test)",
+			usage: `burst msgname count {key1:value1[,key2:value2,...]}`,
+			exec: func(c *cmd, cli *Client, args string) bool {
+				parts := cmdBurstArgsRegex.FindStringSubmatch(args)
+				if len(parts) != 4 {
+					cmdUsage(c)
+					return false
+				}
+
+				msg := parts[1]
+				count, err := strconv.Atoi(parts[2])
+				if err != nil || count <= 0 {
+					log.Printf("invalid count: %s", parts[2])
+					return false
+				}
+				body := parts[3]
+				log.Printf("name:%s\t count:%d\t json:%s", msg, count, body)
+				if !strings.HasSuffix(msg, "Req") {
+					msg = msg + "Req"
+				}
+
+				fullName := protoreflect.FullName("c2s." + msg)
+				mt, err := protoregistry.GlobalTypes.FindMessageByName(fullName)
+				if err != nil {
+					log.Println(pkgerrors.WithMessagef(err, "find message type %s", fullName))
+					return false
+				}
+
+				req := mt.New().Interface()
+				if _, ok := c2s.Registry.GetPid(req); !ok {
+					log.Println(fmt.Errorf("message not registered: %s", fullName))
+					return false
+				}
+
+				if err = protojson.Unmarshal([]byte(body), req); err != nil {
+					log.Println(err)
+					return false
+				}
+
+				if err = cli.burstReq(req, count); err != nil {
+					log.Println(err)
+					return false
+				}
+
+				log.Printf("burst sent %d %s", count, msg)
+				return false
+			},
+			autoCompleter: genBurstAutoCompleter(),
+		},
 	)
 }
 
 var (
 	cmdSendReqArgsRegex = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*)\s+({.*})$`)
+	// cmdBurstArgsRegex 匹配 "msgname count {jsonbody}".
+	cmdBurstArgsRegex = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*)\s+(\d+)\s+({.*})$`)
 )
 
-func genSendreqAutoCompleter() readline.PrefixCompleterInterface {
+// genC2SReqCompleterChildren 生成 c2s 请求消息的自动补全子项.
+func genC2SReqCompleterChildren() []readline.PrefixCompleterInterface {
 	marshalOptions := protojson.MarshalOptions{
 		EmitUnpopulated: true,
 	}
@@ -164,5 +219,13 @@ func genSendreqAutoCompleter() readline.PrefixCompleterInterface {
 		}
 		return true
 	})
-	return readline.PcItem("sendreq", children...)
+	return children
+}
+
+func genSendreqAutoCompleter() readline.PrefixCompleterInterface {
+	return readline.PcItem("sendreq", genC2SReqCompleterChildren()...)
+}
+
+func genBurstAutoCompleter() readline.PrefixCompleterInterface {
+	return readline.PcItem("burst", genC2SReqCompleterChildren()...)
 }

@@ -23,6 +23,9 @@ type Config struct {
 	// OpConsumers 操作符消费后台数量.
 	// 默认值为 runtime.NumCPU().
 	OpConsumers int
+
+	// Metrics 指标采集配置; 为空时不采集.
+	Metrics *MetricsConfig
 }
 
 func (c *Config) check() error {
@@ -37,6 +40,9 @@ func (c *Config) check() error {
 	}
 	if c.OpConsumers <= 0 {
 		c.OpConsumers = runtime.NumCPU()
+	}
+	if c.Metrics != nil && c.Metrics.Registry == nil {
+		return errors.New("metrics registry is nil")
 	}
 	return nil
 }
@@ -67,6 +73,14 @@ func New(cfg Config) (*BD, error) {
 		core:   core,
 		done:   make(chan mongobd.Op, cfg.OpChanSize),
 		logger: logger,
+	}
+
+	// 注册队列深度指标; 失败时停止已启动的 core, 避免后台协程泄漏.
+	if cfg.Metrics != nil {
+		if err := registerMetrics(cfg.Metrics.Registry, bd); err != nil {
+			core.Stop()
+			return nil, err
+		}
 	}
 
 	bd.wg.Add(cfg.OpConsumers)

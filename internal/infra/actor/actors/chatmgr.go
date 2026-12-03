@@ -94,12 +94,15 @@ func (cm *ChatMgr) ClearDirtyRooms() {
 }
 
 func init() {
+	params := getMailboxParams(actor.CategoryChatMgr)
 	registerDefine(gactor.NewActorDefine(gactor.ActorDefineConfig{
-		Name:              actor.CategoryChatMgr.String(),
-		Category:          actor.CategoryChatMgr.ActorCategory(),
-		Priority:          0,
-		PriMessageBoxSize: 5000,
-		MessageBoxSize:    5000,
+		Name:                   actor.CategoryChatMgr.String(),
+		Category:               actor.CategoryChatMgr.ActorCategory(),
+		Priority:               0,
+		PriMessageBoxSize:      params.PriMessageBoxSize,
+		MessageBoxSize:         params.MessageBoxSize,
+		MailboxWaterLevel:      params.MailboxWaterLevel,
+		MailboxResetWaterLevel: params.MailboxResetWaterLevel,
 		BehaviorCreator: func(a gactor.Actor) gactor.ActorBehavior {
 			return NewChatMgr(a)
 		},

@@ -22,7 +22,9 @@ import (
 	app "github.com/godyy/ggskit/infra/app"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/infra/mongobd"
+	ggprom "github.com/godyy/ggskit/infra/monitor/prometheus"
 	pkgerrors "github.com/pkg/errors"
+	prom "github.com/prometheus/client_golang/prometheus"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
 )
@@ -44,6 +46,7 @@ type appImpl struct {
 	actorRouter      *actor.Router          // actor 节点路由
 	actorService     *actor.Service         // actor 服务
 	actorMetrics     *gactorMetrics.Metrics // actor 指标采集器
+	metricsRegistry  *prom.Registry         // Prometheus 指标注册表(Actor 与 mongobd 共用)
 	migrationStore   *actor.MigrationStore  // worker 状态与会话快照存储
 	readinessStop    chan struct{}          // 关闭 worker 存活续期协程
 	workerInstanceID string                 // 当前 worker 进程实例 ID
@@ -92,6 +95,7 @@ func Start() error {
 		}},
 		app.Task{Name: "redis", Run: appInst.startRedis},
 		app.Task{Name: "mongo", Run: appInst.startMongo},
+		app.Task{Name: "metrics", Run: appInst.startMetrics},
 		app.Task{Name: "mongobd", Run: appInst.startMongoBD},
 		app.Task{Name: "gdconf", Run: appInst.loadGdconf},
 		app.Task{Name: "systems", Run: appInst.startSystems},
@@ -139,9 +143,17 @@ func (a *appImpl) startMongo() error {
 	return nil
 }
 
+// startMetrics 创建 Prometheus 指标注册表, 供 Actor 与 mongobd 共用.
+func (a *appImpl) startMetrics() error {
+	if a.config.EnableMetrics {
+		a.metricsRegistry = ggprom.NewRegistry()
+	}
+	return nil
+}
+
 // startMongoBD 启动 mongo 后台.
 func (a *appImpl) startMongoBD() error {
-	bd, err := imongobd.New(imongobd.Config{
+	cfg := imongobd.Config{
 		BDConfig: mongobd.BDConfig{
 			Client:         a.mongoClient,
 			Wokers:         runtime.NumCPU(),
@@ -151,7 +163,13 @@ func (a *appImpl) startMongoBD() error {
 		},
 		OpChanSize:  10000,
 		OpConsumers: 2,
-	})
+	}
+	// 启用指标时复用共享注册表, 采集后台队列深度.
+	if a.metricsRegistry != nil {
+		cfg.Metrics = &imongobd.MetricsConfig{Registry: a.metricsRegistry}
+	}
+
+	bd, err := imongobd.New(cfg)
 	if err != nil {
 		return pkgerrors.WithMessage(err, "new mongobd")
 	}

@@ -1,0 +1,36 @@
+# Actor 信箱积压告警规则.
+#
+# 说明: ggs_actor_mailbox_length 为 Histogram, 但仅在越过/回落水位线时采样,
+# 因此告警以"事件计数"为主(full/blocked/high_water), length 用于观察积压幅度分布.
+groups:
+  - name: ggs-actor-mailbox
+    rules:
+      # 普通信箱已满 -> 消息被拒绝, 最严重.
+      - alert: ActorMailboxFull
+        expr: increase(ggs_actor_mailbox_full_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.category }} 信箱已满, 消息被拒绝"
+          description: "过去 5 分钟内 {{ $labels.category }} 类别信箱满拒绝 {{ $value }} 次."
+
+      # 优先信箱阻塞.
+      - alert: ActorPriMailboxBlocked
+        expr: increase(ggs_actor_pri_mailbox_blocked_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.category }} 优先信箱阻塞"
+          description: "过去 5 分钟内 {{ $labels.category }} 类别优先信箱阻塞 {{ $value }} 次."
+
+      # 普通信箱越过水位线: 提示性告警, 结合慢日志排查消费变慢.
+      - alert: ActorMailboxHighWater
+        expr: increase(ggs_actor_mailbox_high_water_total[10m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.category }} 信箱积压越过水位线"
+          description: "过去 10 分钟内 {{ $labels.category }} 类别信箱越过水位线 {{ $value }} 次, 请结合慢请求日志定位."

@@ -43,12 +43,15 @@ func (s *Server) OnStop(ctx gactor.ActorStopContext) error {
 }
 
 func init() {
+	params := getMailboxParams(actor.CategoryServer)
 	registerDefine(gactor.NewActorDefine(gactor.ActorDefineConfig{
-		Name:              actor.CategoryServer.String(),
-		Category:          actor.CategoryServer.ActorCategory(),
-		Priority:          0,
-		PriMessageBoxSize: 1000,
-		MessageBoxSize:    1000,
+		Name:                   actor.CategoryServer.String(),
+		Category:               actor.CategoryServer.ActorCategory(),
+		Priority:               0,
+		PriMessageBoxSize:      params.PriMessageBoxSize,
+		MessageBoxSize:         params.MessageBoxSize,
+		MailboxWaterLevel:      params.MailboxWaterLevel,
+		MailboxResetWaterLevel: params.MailboxResetWaterLevel,
 		BehaviorCreator: func(a gactor.Actor) gactor.ActorBehavior {
 			return NewServer(a)
 		},
