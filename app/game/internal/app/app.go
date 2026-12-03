@@ -27,6 +27,7 @@ import (
 	prom "github.com/prometheus/client_golang/prometheus"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
+	"go.uber.org/zap"
 )
 
 type appImpl struct {
@@ -79,7 +80,13 @@ func Start() error {
 	appInst.env.Init()
 
 	// 初始化日志工具.
-	logger.Init(cfg.Log)
+	// fixed 节点与区服 1:1, 注入进程级全局字段 serverId;
+	// worker 可承载多个区服的 Actor, serverId 非进程常量, 改由 Actor 日志级注入(见 internal/infra/actor).
+	var logFields []zap.Field
+	if !appInst.env.IsWorker() {
+		logFields = append(logFields, zap.Int64("serverId", appInst.env.ServerID()))
+	}
+	logger.Init(cfg.Log, logFields...)
 
 	// 构造启动/停机编排器.
 	orchestrator, err := app.New(app.Config{Logger: logger.Get()})

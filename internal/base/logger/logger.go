@@ -30,7 +30,8 @@ var once sync.Once
 
 // Init 初始化.
 // 业务层与底层框架层通过各自等级从同一个 base logger 派生, 共享底层输出, 但彼此等级独立.
-func Init(cfg *Config) {
+// fields 为进程级全局字段(如与区服 1:1 的进程注入的 serverId), 会同时注入到业务层与框架层日志.
+func Init(cfg *Config, fields ...zap.Field) {
 	once.Do(func() {
 		// base 取两层中较低的等级, 再按层通过 IncreaseLevel 抬高到各自目标等级.
 		baseCfg := cfg.Config
@@ -39,6 +40,10 @@ func Init(cfg *Config) {
 		}
 
 		base := logger.CreateLogger(&baseCfg)
+		// 注入全局字段, 派生出的业务层/框架层日志均继承.
+		if len(fields) > 0 {
+			base = base.WithFields(fields...)
+		}
 		_logger = base.WithOptions(zap.IncreaseLevel(cfg.Level))
 		_frameworkLogger = base.WithOptions(zap.IncreaseLevel(cfg.FrameworkLevel))
 		invokeAfterInitFuncs()

@@ -20,6 +20,7 @@ import (
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/infra/noderouter"
 	pkgerrors "github.com/pkg/errors"
+	"go.uber.org/zap"
 )
 
 type appImpl struct {
@@ -73,7 +74,8 @@ func Start() error {
 	appInst.env.Init()
 
 	// 初始化日志工具.
-	logger.Init(cfg.Log)
+	// agent 与区服一一对应, 注入进程级全局字段 serverId.
+	logger.Init(cfg.Log, zap.Int64("serverId", appInst.env.ServerID()))
 
 	// 构造启动/停机编排器.
 	orchestrator, err := app.New(app.Config{Logger: logger.Get()})

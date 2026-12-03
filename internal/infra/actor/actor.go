@@ -326,6 +326,14 @@ func ActorLog(a Actor) logger.Logger {
 	return actor.ActorLogWithTraceID(logger.Get(), a)
 }
 
+// ServerIDCarrier 由持有稳定区服归属的 Actor 实现(如 Player).
+// worker 进程可承载多个区服的 Actor, serverId 非进程常量,
+// 故在其日志级注入 serverId, 而非进程级全局字段.
+type ServerIDCarrier interface {
+	// ServerID 返回 Actor 稳定所属的游戏服务器 ID.
+	ServerID() int64
+}
+
 // ActorSugared Actor语法糖基础封装.
 type ActorSugared struct {
 	Actor
@@ -338,12 +346,16 @@ func (a *ActorSugared) GetActor() Actor {
 }
 
 // Log 获取带当前链路追踪ID的日志实例, 缓存失效时按需重建.
-// 名称取 Actor 分类字符串, 统一一次 WithFields 嵌入 id 字段与 trace_id 字段.
+// 名称取 Actor 分类字符串, 统一一次 WithFields 嵌入 id/serverId/trace_id 字段.
 func (a *ActorSugared) Log() logger.Logger {
 	if a.log == nil {
 		uid := a.Actor.ActorUID()
-		fields := make([]zap.Field, 0, 2)
+		fields := make([]zap.Field, 0, 3)
 		fields = append(fields, zap.Int64("id", uid.ID))
+		// Actor 若声明了稳定区服归属, 注入 serverId.
+		if c, ok := a.Actor.Behavior().(ServerIDCarrier); ok {
+			fields = append(fields, zap.Int64("serverId", c.ServerID()))
+		}
 		if a.traceID.IsValid() {
 			fields = append(fields, actor.LogFieldTraceID(a.traceID))
 		}
@@ -425,12 +437,16 @@ func (a *CActorSugared) GetActor() Actor {
 }
 
 // Log 获取带当前链路追踪ID的日志实例, 缓存失效时按需重建.
-// 名称取 Actor 分类字符串, 统一一次 WithFields 嵌入 id 字段与 trace_id 字段.
+// 名称取 Actor 分类字符串, 统一一次 WithFields 嵌入 id/serverId/trace_id 字段.
 func (a *CActorSugared) Log() logger.Logger {
 	if a.log == nil {
 		uid := a.CActor.ActorUID()
-		fields := make([]zap.Field, 0, 2)
+		fields := make([]zap.Field, 0, 3)
 		fields = append(fields, zap.Int64("id", uid.ID))
+		// Actor 若声明了稳定区服归属, 注入 serverId.
+		if c, ok := a.CActor.Behavior().(ServerIDCarrier); ok {
+			fields = append(fields, zap.Int64("serverId", c.ServerID()))
+		}
 		if a.traceID.IsValid() {
 			fields = append(fields, actor.LogFieldTraceID(a.traceID))
 		}

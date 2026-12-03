@@ -23,6 +23,9 @@ type Player struct {
 	lastHeartbeatTime int64          // 上一次心跳处理时间.
 }
 
+// 编译期校验 Player 声明了稳定区服归属, 供 Actor 日志注入 serverId.
+var _ actor.ServerIDCarrier = (*Player)(nil)
+
 // NewPlayer 构造玩家Actor.
 func NewPlayer(a actor.CActor) *Player {
 	p := &Player{
