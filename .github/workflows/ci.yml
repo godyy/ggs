@@ -196,3 +196,94 @@ jobs:
       - name: 失败时导出服务日志
         if: failure()
         run: docker compose -f docker/dev/docker-compose.yaml logs --no-color --tail 200
+
+  bench:
+    name: 压测门禁
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GOIMPORTS_VERSION: "v0.46.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: 安装导表生成工具 goimports
+        run: |
+          go install "golang.org/x/tools/cmd/goimports@${GOIMPORTS_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: 构建服务镜像
+        run: make docker
+      - name: 启动基础设施(redis/mongo/etcd)
+        run: docker compose -f docker/dev/docker-compose.yaml up -d redis mongodb etcd
+      - name: 导入导表数据到 MongoDB
+        run: make gen_gdconf
+      - name: 启动业务服务(login/platform/game/worker/agent)
+        run: |
+          set +e
+          docker compose -f docker/dev/docker-compose.yaml up -d \
+            login platform game game-worker-w1 agent
+          code=$?
+          echo "compose up exit code: ${code}"
+          docker compose -f docker/dev/docker-compose.yaml ps
+          if [ "${code}" -ne 0 ]; then
+            echo "::error::业务服务启动失败, 导出容器日志"
+            docker compose -f docker/dev/docker-compose.yaml logs --no-color --tail 200
+            exit "${code}"
+          fi
+      - name: 等待服务就绪
+        run: |
+          set -euo pipefail
+          wait_port() {
+            local name=$1 host=$2 port=$3
+            for _ in $(seq 1 60); do
+              if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
+                exec 3>&-
+                echo "${name} 就绪 (${host}:${port})"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "::error::${name} (${host}:${port}) 未就绪"
+            return 1
+          }
+          # 轮询直到条件满足, 超时则失败退出(避免服务未就绪却静默继续)
+          wait_until() {
+            local desc=$1
+            shift
+            for _ in $(seq 1 60); do
+              if "$@"; then
+                echo "${desc} 就绪"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "::error::${desc} 超时未就绪"
+            return 1
+          }
+          wait_port login    localhost 8080
+          wait_port platform localhost 8081
+          wait_port agent    localhost 21001
+          wait_port game     localhost 22088
+          wait_port worker-w1 localhost 22089
+          # game 固定节点 readiness(依赖 mongo/redis 可用)
+          wait_until "game readyz" curl -sf http://localhost:22088/probe/readyz
+          # worker w1 进入 serving 后才可承接新玩家
+          wait_until "worker w1 serving" \
+            sh -c 'test "$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w1 state)" = "serving"'
+      - name: 确保目标区服存在
+        run: |
+          # 机器人登录前置: platform.servers 需存在目标区服记录
+          curl -sf -X POST http://localhost:8081/api/v1/server/create \
+            -H 'Content-Type: application/json' \
+            -d '{"id":1,"name":"bench-server-1"}' \
+            || echo "区服已存在或创建失败(忽略, 机器人登录取决于记录是否存在)"
+      - name: 运行压测
+        run: make run_robot
+      - name: 校验压测门禁
+        # CI runner 性能抖动大, 仅做宽松绝对阈值门禁, 跳过基线回归以避误报
+        run: make bench-verify bench_verify_args="-report ./bench/last.json -thresholds ./bench/thresholds.json"
+      - name: 失败时导出服务日志
+        if: failure()
+        run: docker compose -f docker/dev/docker-compose.yaml logs --no-color --tail 200
