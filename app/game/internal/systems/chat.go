@@ -576,7 +576,7 @@ func (m *chatModule) broadcastMemberJoinRoom(room *chat.Room, memberId int64) {
 	}
 	Broadcast.Send2OnlinePlayers(&pbc2s.ChatRoomMemberJoinPush{
 		RoomId:     room.ID,
-		NewMembers: []*pbcommon.ChatRoomMember{&pbcommon.ChatRoomMember{Id: memberId}},
+		NewMembers: []*pbcommon.ChatRoomMember{{Id: memberId}},
 	}, memberIds...)
 }
 
