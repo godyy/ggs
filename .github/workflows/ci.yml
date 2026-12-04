@@ -112,3 +112,73 @@ jobs:
             exit 1
           fi
           echo "生成物已同步"
+
+  integration:
+    name: 黄金链路集成测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GOIMPORTS_VERSION: "v0.46.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: 安装导表生成工具 goimports
+        run: |
+          go install "golang.org/x/tools/cmd/goimports@${GOIMPORTS_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: 构建服务镜像
+        run: make docker
+      - name: 启动基础设施(redis/mongo/etcd)
+        run: docker compose -f docker/dev/docker-compose.yaml up -d redis mongodb etcd
+      - name: 导入导表数据到 MongoDB
+        run: make gen_gdconf
+      - name: 启动业务服务(login/platform/game/worker/agent)
+        run: |
+          docker compose -f docker/dev/docker-compose.yaml up -d \
+            login platform game game-worker-w1 agent
+      - name: 等待服务就绪
+        run: |
+          set -euo pipefail
+          wait_port() {
+            local name=$1 host=$2 port=$3
+            for _ in $(seq 1 60); do
+              if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
+                exec 3>&-
+                echo "${name} 就绪 (${host}:${port})"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "::error::${name} (${host}:${port}) 未就绪"
+            return 1
+          }
+          wait_port login    localhost 8080
+          wait_port platform localhost 8081
+          wait_port agent    localhost 21001
+          wait_port game     localhost 22088
+          wait_port worker-w1 localhost 22089
+          # game 固定节点 readiness(依赖 mongo/redis 可用)
+          for _ in $(seq 1 60); do
+            if curl -sf http://localhost:22088/probe/readyz >/dev/null; then
+              echo "game readyz ok"
+              break
+            fi
+            sleep 2
+          done
+          # worker w1 进入 serving 后才可承接新玩家
+          for _ in $(seq 1 60); do
+            state=$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w1 state || true)
+            if [ "${state}" = "serving" ]; then
+              echo "worker w1 serving"
+              break
+            fi
+            sleep 2
+          done
+      - name: 运行黄金链路集成测试
+        run: make test-integration
+      - name: 失败时导出服务日志
+        if: failure()
+        run: docker compose -f docker/dev/docker-compose.yaml logs --no-color --tail 200

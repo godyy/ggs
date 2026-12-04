@@ -1,4 +1,4 @@
-.PHONY: all protos secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gen_gdconf docker docker-agent docker-game docker-login docker-platform
+.PHONY: all protos secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gen_gdconf test-integration docker docker-agent docker-game docker-login docker-platform
 
 protos:
 	cd internal/infra/actor/protocol && make protos
@@ -84,6 +84,10 @@ bench-verify:
 # 将最近一次压测结果固化为基线
 bench-update-baseline:
 	cp ./bench/last.json ./bench/baseline.json
+
+# 黄金链路集成测试(登录 -> 进游 -> 玩法 -> 落盘), 依赖外部服务栈(login/platform/agent/game-worker + redis/mongo/etcd)
+test-integration:
+	go test -tags=integration -count=1 ./app/client/internal/mode/...
 
 run_game: config_path := ./app/game/configs/dev.toml
 run_game: server_id := 1
