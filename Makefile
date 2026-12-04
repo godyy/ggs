@@ -1,4 +1,4 @@
-.PHONY: all protos secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gdconf docker docker-agent docker-game docker-login docker-platform
+.PHONY: all protos secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gen_gdconf docker docker-agent docker-game docker-login docker-platform
 
 protos:
 	cd internal/infra/actor/protocol && make protos
@@ -21,12 +21,12 @@ gen_user_token:
 			\"uid\": \"yy01\" \
 		}"
 
-gdconf: excel_path := ./excels
-gdconf: enum_file := ./excels/枚举定义.xlsx
-gdconf: struct_file := ./excels/结构体定义.xlsx
-gdconf: mongo_uri := mongodb://localhost:27017
-gdconf: ver := dev
-gdconf:
+gen_gdconf: excel_path := ./excels
+gen_gdconf: enum_file := ./excels/枚举定义.xlsx
+gen_gdconf: struct_file := ./excels/结构体定义.xlsx
+gen_gdconf: mongo_uri := mongodb://localhost:27017
+gen_gdconf: ver := dev
+gen_gdconf:
 	# 删除internal/gdconf下除了*_ext.go和gdconf.go之外的golang代码文件
 	find ./internal/gdconf -name "*.go" ! -name "*_ext.go" ! -name "gdconf.go" -delete
 

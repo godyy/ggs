@@ -1,0 +1,18 @@
+# golangci-lint 配置(v1 配置格式, 与 CI 中固定的 v1.64.8 对应)
+run:
+  timeout: 5m
+  # 使用 vendor 目录, CI 中无需下载依赖
+  modules-download-mode: vendor
+
+linters:
+  # 先只门禁当前代码库已通过的高信号 linter;
+  # ineffassign / unused / errcheck 存在历史遗留问题, 清理后再逐步纳入。
+  disable-all: true
+  enable:
+    - govet
+    - gofmt
+    - goimports
+
+issues:
+  # 跳过 protoc / gexcels 等带 "Code generated ... DO NOT EDIT" 标记的生成文件
+  exclude-generated: lax

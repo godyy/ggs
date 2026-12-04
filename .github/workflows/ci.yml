@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+# 同一分支的旧流水线自动取消, 避免堆积
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: 构建 / Vet / 单测
+    runs-on: ubuntu-latest
+    # 部分单测依赖真实 MongoDB
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand(\"ping\").ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go build
+        run: go build ./...
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: golangci/golangci-lint-action@v6
+        with:
+          # 与本仓库 .golangci.yml(v1 配置格式) 保持一致
+          version: v1.64.8
+
+  gen-drift:
+    name: 生成物漂移校验
+    runs-on: ubuntu-latest
+    # 导表生成需要 MongoDB
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand(\"ping\").ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # 工具链版本与本地开发环境对齐, 保证生成结果可复现
+      PROTOC_VERSION: "34.0"
+      PROTOC_GEN_GO_VERSION: "v1.36.6"
+      GOIMPORTS_VERSION: "v0.46.0"
+      CLANG_FORMAT_VERSION: "21.1.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: 安装生成工具链
+        run: |
+          set -euo pipefail
+          # protoc (GitHub 官方 release, 固定版本)
+          curl -fsSL -o /tmp/protoc.zip \
+            "https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/protoc-${PROTOC_VERSION}-linux-x86_64.zip"
+          sudo unzip -o -q /tmp/protoc.zip -d /usr/local
+          sudo chmod +x /usr/local/bin/protoc
+          protoc --version
+          # clang-format (pip 固定版本, 与本地一致)
+          pip install --user "clang-format==${CLANG_FORMAT_VERSION}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # protoc-gen-go / goimports (固定版本)
+          go install "google.golang.org/protobuf/cmd/protoc-gen-go@${PROTOC_GEN_GO_VERSION}"
+          go install "golang.org/x/tools/cmd/goimports@${GOIMPORTS_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: 重新生成协议与导表代码
+        run: |
+          make protos
+          make gen_gdconf
+      - name: 校验无漂移
+        run: |
+          paths="internal/infra/actor/protocol internal/gdconf"
+          if [ -n "$(git status --porcelain -- $paths)" ]; then
+            echo "::error::检测到生成物漂移, 请执行 make protos / make gen_gdconf 并提交生成结果"
+            git --no-pager diff --stat -- $paths
+            git --no-pager diff -- $paths
+            exit 1
+          fi
+          echo "生成物已同步"
