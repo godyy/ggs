@@ -17,7 +17,7 @@ Timeout = "5s"  # 握手超时时间
 
 # 会话配置（严格匹配结构体字段名）
 [Cluster.Core.Session]
-PendingPacketQueueSize = 100  # 待处理包队列大小
+PendingPacketQueueSize = 1024  # 待处理包队列大小
 MaxPacketLength = 1048576  # 最大包长度
 ReadBufSize = 8192  # 读取缓冲区大小
 WriteBufSize = 8192  # 写入缓冲区大小

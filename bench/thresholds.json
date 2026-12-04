@@ -1,0 +1,7 @@
+{
+  "maxP99LatencyMs": 500,
+  "maxFailRate": 0.01,
+  "minQPS": 50,
+  "maxP99RegressionRatio": 0.2,
+  "maxQPSDropRatio": 0.1
+}

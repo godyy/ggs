@@ -1,0 +1,119 @@
+{
+  "meta": {
+    "startedAt": "2026-12-04T16:12:01.653145+08:00",
+    "finishedAt": "2026-12-04T16:12:32.169595+08:00",
+    "serverId": 1,
+    "robots": 50,
+    "interval": "200ms",
+    "duration": "30s",
+    "message": "Heartbeat"
+  },
+  "summary": {
+    "total": 7437,
+    "success": 7437,
+    "fail": 0,
+    "timeout": 0,
+    "successRate": 1,
+    "qps": 243.70967446848437,
+    "elapsedMs": 30515.817709,
+    "minLatencyMs": 0.3325,
+    "avgLatencyMs": 2.261648,
+    "p50LatencyMs": 1.632292,
+    "p95LatencyMs": 6.045833,
+    "p99LatencyMs": 13.99075,
+    "maxLatencyMs": 46.240334
+  },
+  "series": [
+    {
+      "label": "",
+      "elapsedMs": 5002.709334,
+      "concurrency": 50,
+      "total": 1183,
+      "success": 1183,
+      "fail": 0,
+      "timeout": 0,
+      "qps": 236.47186374790087,
+      "p50LatencyMs": 1.333792,
+      "p95LatencyMs": 6.85875,
+      "p99LatencyMs": 11.766125
+    },
+    {
+      "label": "",
+      "elapsedMs": 10002.725542,
+      "concurrency": 50,
+      "total": 2408,
+      "success": 2408,
+      "fail": 0,
+      "timeout": 0,
+      "qps": 240.73438683178458,
+      "p50LatencyMs": 1.643125,
+      "p95LatencyMs": 6.284333,
+      "p99LatencyMs": 14.085458
+    },
+    {
+      "label": "",
+      "elapsedMs": 15002.70875,
+      "concurrency": 50,
+      "total": 3633,
+      "success": 3633,
+      "fail": 0,
+      "timeout": 0,
+      "qps": 242.15627061346504,
+      "p50LatencyMs": 1.56725,
+      "p95LatencyMs": 5.620166,
+      "p99LatencyMs": 11.918708
+    },
+    {
+      "label": "",
+      "elapsedMs": 20003.143375,
+      "concurrency": 50,
+      "total": 4858,
+      "success": 4858,
+      "fail": 0,
+      "timeout": 0,
+      "qps": 242.86182970980178,
+      "p50LatencyMs": 1.61125,
+      "p95LatencyMs": 6.737541,
+      "p99LatencyMs": 14.328917
+    },
+    {
+      "label": "",
+      "elapsedMs": 25003.430709,
+      "concurrency": 50,
+      "total": 6083,
+      "success": 6083,
+      "fail": 0,
+      "timeout": 0,
+      "qps": 243.28661417692655,
+      "p50LatencyMs": 1.612583,
+      "p95LatencyMs": 6.236083,
+      "p99LatencyMs": 14.133667
+    },
+    {
+      "label": "",
+      "elapsedMs": 30003.627,
+      "concurrency": 50,
+      "total": 7308,
+      "success": 7308,
+      "fail": 0,
+      "timeout": 0,
+      "qps": 243.57055232022446,
+      "p50LatencyMs": 1.629625,
+      "p95LatencyMs": 6.069458,
+      "p99LatencyMs": 14.037292
+    },
+    {
+      "label": "final",
+      "elapsedMs": 30514.845125,
+      "concurrency": 50,
+      "total": 7437,
+      "success": 7437,
+      "fail": 0,
+      "timeout": 0,
+      "qps": 243.71744210187924,
+      "p50LatencyMs": 1.632292,
+      "p95LatencyMs": 6.045833,
+      "p99LatencyMs": 13.99075
+    }
+  ]
+}

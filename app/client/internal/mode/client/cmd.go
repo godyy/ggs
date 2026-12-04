@@ -1,7 +1,6 @@
 package client
 
 import (
-	"fmt"
 	"log"
 	"reflect"
 	"regexp"
@@ -9,8 +8,7 @@ import (
 	"strings"
 
 	"github.com/chzyer/readline"
-	"github.com/godyy/ggs/internal/infra/actor/protocol/registry/c2s"
-	pkgerrors "github.com/pkg/errors"
+	"github.com/godyy/ggs/app/client/internal/mode/internal/utils"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
@@ -97,12 +95,6 @@ func init() {
 			// usage:         "sendreq msgname[Req]" + cmdSendReqArgsSp + "msgjsonbody",
 			usage: `sendreq msgname {key1:value1[,key2:value2,...]}`,
 			exec: func(c *cmd, cli *Client, args string) bool {
-				// parts := strings.Split(args, cmdSendReqArgsSp)
-				// if len(parts) < 2 {
-				// 	cmdUsage(c)
-				// 	return false
-				// }
-
 				parts := cmdSendReqArgsRegex.FindStringSubmatch(args)
 				if len(parts) != 3 {
 					cmdUsage(c)
@@ -112,24 +104,8 @@ func init() {
 				msg := parts[1]
 				body := parts[2]
 				log.Printf("name:%s\t json:%s", msg, body)
-				if !strings.HasSuffix(msg, "Req") {
-					msg = msg + "Req"
-				}
 
-				fullName := protoreflect.FullName("c2s." + msg)
-				mt, err := protoregistry.GlobalTypes.FindMessageByName(fullName)
-				if err != nil {
-					log.Println(pkgerrors.WithMessagef(err, "find message type %s", fullName))
-					return false
-				}
-
-				req := mt.New().Interface()
-				if _, ok := c2s.Registry.GetPid(req); !ok {
-					log.Println(fmt.Errorf("message not registered: %s", fullName))
-					return false
-				}
-
-				err = protojson.Unmarshal([]byte(body), req)
+				req, err := utils.BuildC2SReq(msg, body)
 				if err != nil {
 					log.Println(err)
 					return false
@@ -165,24 +141,9 @@ func init() {
 				}
 				body := parts[3]
 				log.Printf("name:%s\t count:%d\t json:%s", msg, count, body)
-				if !strings.HasSuffix(msg, "Req") {
-					msg = msg + "Req"
-				}
 
-				fullName := protoreflect.FullName("c2s." + msg)
-				mt, err := protoregistry.GlobalTypes.FindMessageByName(fullName)
+				req, err := utils.BuildC2SReq(msg, body)
 				if err != nil {
-					log.Println(pkgerrors.WithMessagef(err, "find message type %s", fullName))
-					return false
-				}
-
-				req := mt.New().Interface()
-				if _, ok := c2s.Registry.GetPid(req); !ok {
-					log.Println(fmt.Errorf("message not registered: %s", fullName))
-					return false
-				}
-
-				if err = protojson.Unmarshal([]byte(body), req); err != nil {
 					log.Println(err)
 					return false
 				}

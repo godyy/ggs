@@ -16,7 +16,7 @@
 | `app/game` | 运行时 | 承载游戏核心业务 Actor（`Server` / `Player`），将项目 Actor 定义装配到 `ggskit/infra/actor.Service` |
 | `app/login` | HTTP | 角色列表 / 创建 / 登录与登录 token 签发；使用 Redis / Mongo / actor registry / `ServerStore`，但不加入集群 |
 | `app/platform` | HTTP | 平台业务，目前实现创建服务元数据并预注册固定 `Server` Actor |
-| `app/client` | CLI | 本地客户端 / 机器人工具，支持多级自动补全与 protobuf JSON 输入，内置 `burst` 连续发送压测命令 |
+| `app/client` | CLI | 本地客户端 / 机器人工具，支持多级自动补全与 protobuf JSON 输入；`client` 模式内置 `burst` 连续发送压测命令，`robot` 模式提供机器人池压测与基准报告 |
 
 ---
 
@@ -136,6 +136,14 @@ go test ./...
 make gen_gdconf
 ```
 
+压测与基准：
+
+```bash
+make run_robot              # 机器人压测, 结果落盘 bench/last.json + bench/last.csv
+make bench-update-baseline  # 将最近一次结果固化为基线
+make bench-verify           # 校验阈值并与基线做回归比对
+```
+
 ---
 
 ## 文档
@@ -143,3 +151,5 @@ make gen_gdconf
 - [AGENTS.md](AGENTS.md) — 目录边界、硬约束、常见改动落点、风格约定
 - [服务器架构分析报告.md](docs/服务器架构分析报告.md) — 底层框架、应用层组件、泛型与性能分析
 - [服务器架构发展建议.md](docs/服务器架构发展建议.md) — 后续迭代路线图与实施清单
+- [Actor 信箱积压 Runbook](docs/ops/actor-mailbox-runbook.md) — 信箱积压指标、告警处置与压测复现
+- [压测与基准 Runbook](docs/ops/bench-runbook.md) — 机器人压测参数、报告解读、基线固化与门禁校验

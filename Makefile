@@ -1,4 +1,4 @@
-.PHONY: all protos secret_key run_client run_game run_game_worker run_agent run_login run_platform gdconf docker docker-agent docker-game docker-login docker-platform
+.PHONY: all protos secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gdconf docker docker-agent docker-game docker-login docker-platform
 
 protos:
 	cd internal/infra/actor/protocol && make protos
@@ -51,6 +51,39 @@ run_client:
         -mode client \
         -client-uid "$(uid)" \
         -client-server-id "$(server_id)"
+
+# 机器人压测, 结果落盘到 ./bench/last.json 与 ./bench/last.csv
+run_robot: login_url_root := http://localhost:8080/api/v1
+run_robot: agent_addr := localhost:21001
+run_robot: server_id := 1
+run_robot: robot_count := 50
+run_robot: robot_interval := 200ms
+run_robot: robot_duration := 30s
+run_robot: robot_message := Heartbeat
+run_robot: robot_stage :=
+run_robot:
+	go run github.com/godyy/ggs/app/client \
+		-login-url-root "$(login_url_root)" \
+		-agent-addr "$(agent_addr)" \
+		-sign-key-path "./configs/secret_key/auth_priv.pem" \
+		-mode robot \
+		-robot-server-id $(server_id) \
+		-robot-count $(robot_count) \
+		-robot-interval $(robot_interval) \
+		-robot-duration $(robot_duration) \
+		-robot-message "$(robot_message)" \
+		$(if $(robot_stage),-robot-stage "$(robot_stage)") \
+		-robot-report-file ./bench/last.json \
+		-robot-report-csv ./bench/last.csv
+
+# 校验压测结果是否满足阈值, 并在有基线时做回归比对
+bench_verify_args ?= -report ./bench/last.json -baseline ./bench/baseline.json -thresholds ./bench/thresholds.json
+bench-verify:
+	go run ./internal/tools/benchcheck $(bench_verify_args)
+
+# 将最近一次压测结果固化为基线
+bench-update-baseline:
+	cp ./bench/last.json ./bench/baseline.json
 
 run_game: config_path := ./app/game/configs/dev.toml
 run_game: server_id := 1

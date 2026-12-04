@@ -2,25 +2,20 @@ package client
 
 import (
 	"context"
-	"encoding/json"
+	"crypto"
 	"io"
 	"log"
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/chzyer/readline"
 	"github.com/godyy/ggs/app/client/internal/conf"
 	"github.com/godyy/ggs/app/client/internal/mode/internal/utils"
-	"github.com/godyy/ggs/app/login/httpproto"
 	"github.com/godyy/ggs/internal/base/consts"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
-	"github.com/godyy/ggs/internal/models"
 	authjwt "github.com/godyy/ggskit/base/auth/jwt"
-	"github.com/godyy/ggskit/base/env"
 	"github.com/godyy/ggskit/utils/ctxutils"
-	pkgerrors "github.com/pkg/errors"
 )
 
 type stateLogic interface {
@@ -35,44 +30,28 @@ var stateLogics = [...]stateLogic{
 
 // stateInitLogic stateInit 状态逻辑.
 type stateInitLogic struct {
-	signKey         any
+	signKey         crypto.PrivateKey
 	onceLoadSignKey sync.Once
 }
 
 func (s *stateInitLogic) run(c *Client) {
+	ctx, cancel := ctxutils.WithTimeout(context.Background(), consts.DefaultTimeout)
+	defer cancel()
+
 	// 生成用户userToken
-	userToken, err := s.genUserToken()
+	userToken, err := utils.GenUserToken(s.getSignKey(), uid)
 	if err != nil {
 		log.Fatalf("gen user token failed: %v", err)
 	}
 
-	// 请求角色列表
-	characterList, err := s.getCharacterList(userToken)
+	// 确保角色存在
+	characterId, err := utils.EnsureCharacter(ctx, conf.LoginURLRoot, userToken, serverId)
 	if err != nil {
-		log.Fatalf("get character list failed: %v", err)
-	}
-	log.Printf("character list: %+v", characterList)
-
-	// 选择角色
-	var characters []httpproto.CharacterInfo
-	var characterId int64
-	for _, v := range characterList {
-		if v.ServerID == serverId {
-			characters = append(characters, v)
-		}
-	}
-	if len(characters) > 0 {
-		characterId = characters[0].ID
-	} else {
-		var err error
-		characterId, err = s.createCharacter(userToken, serverId)
-		if err != nil {
-			log.Fatalf("create character failed: %v", err)
-		}
+		log.Fatalf("ensure character failed: %v", err)
 	}
 
 	// 获取登录令牌.
-	agentToken, err := s.loginCharacter(userToken, characterId)
+	agentToken, err := utils.LoginCharacter(ctx, conf.LoginURLRoot, userToken, characterId)
 	if err != nil {
 		log.Fatalf("login character failed: %v", err)
 	}
@@ -83,7 +62,7 @@ func (s *stateInitLogic) run(c *Client) {
 }
 
 // getSignKey 获取签名密钥.
-func (s *stateInitLogic) getSignKey() any {
+func (s *stateInitLogic) getSignKey() crypto.PrivateKey {
 	s.onceLoadSignKey.Do(func() {
 		priKey, err := authjwt.LoadPrivKey(conf.SignKeyPath)
 		if err != nil {
@@ -92,39 +71,6 @@ func (s *stateInitLogic) getSignKey() any {
 		s.signKey = priKey
 	})
 	return s.signKey
-}
-
-// genUserToken 生成用户token.
-func (s *stateInitLogic) genUserToken() (string, error) {
-	info := &models.UserInfo{
-		UID: uid,
-	}
-	sub, err := json.Marshal(info)
-	if err != nil {
-		return "", pkgerrors.WithMessage(err, "marshal user info")
-	}
-	return authjwt.SignToken(s.getSignKey(), env.Get().Stage(), string(sub), 5*time.Minute, time.Now())
-}
-
-// getCharacterList 获取角色列表.
-func (s *stateInitLogic) getCharacterList(token string) ([]httpproto.CharacterInfo, error) {
-	ctx, cancel := ctxutils.WithTimeout(context.Background(), consts.DefaultTimeout)
-	defer cancel()
-	return utils.GetCharacterList(ctx, conf.LoginURLRoot, token)
-}
-
-// createCharacter 创建角色.
-func (s *stateInitLogic) createCharacter(token string, serverId int64) (int64, error) {
-	ctx, cancel := ctxutils.WithTimeout(context.Background(), consts.DefaultTimeout)
-	defer cancel()
-	return utils.CreateCharacter(ctx, conf.LoginURLRoot, token, serverId)
-}
-
-// loginCharacter 登录角色, 返回登录令牌.
-func (s *stateInitLogic) loginCharacter(token string, characterId int64) (string, error) {
-	ctx, cancel := ctxutils.WithTimeout(context.Background(), consts.DefaultTimeout)
-	defer cancel()
-	return utils.LoginCharacter(ctx, conf.LoginURLRoot, token, characterId)
 }
 
 // stateLoginLogic stateLogin 状态逻辑.

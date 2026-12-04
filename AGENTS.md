@@ -503,6 +503,16 @@ go run ./app/agent -env-server-id=1
 make run_client
 ```
 
+压测与基准：
+
+```bash
+make run_robot             # 机器人压测, 结果落盘 bench/last.json + bench/last.csv
+make bench-update-baseline # 将最近一次结果固化为基线 bench/baseline.json
+make bench-verify          # 校验结果是否满足阈值, 并与基线做回归比对
+```
+
+压测参数、报告字段与门禁阈值说明见 `docs/ops/bench-runbook.md`。
+
 ---
 
 ## 9. 高风险区域
