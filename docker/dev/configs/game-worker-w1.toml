@@ -1,0 +1,74 @@
+# 动态迁移 E2E：迁移源 worker w1。
+HttpPort = 8888
+EnablePProf = false
+
+# 是否启用 Prometheus 指标采集与 /metrics 暴露
+EnableMetrics = true
+
+[Cluster]
+Port = 20002
+
+[Cluster.Core]
+EtcdEndPoints = ["etcd:2379"]
+EtcdRoot = "/ggs/cluster"
+ExpectedConcurrentSessions = 1000
+
+[Cluster.Core.Handshake]
+Token = "dev-token-123"
+Timeout = "5s"
+
+[Cluster.Core.Session]
+PendingPacketQueueSize = 1024
+MaxPacketLength = 1048576
+ReadBufSize = 8192
+WriteBufSize = 8192
+ReadWriteTimeout = "10s"
+BatchWriteLimit = 10
+BatchWriteTimeLmit = "1ms"
+TickInterval = "2s"
+HeartbeatTimeout = "5s"
+InactiveTimeout = "10m"
+
+[DB.Redis]
+Addrs = ["redis:6379"]
+Username = ""
+Password = ""
+DB = 0
+DialTimeout = "5s"
+ReadWriteTimeout = "3s"
+PoolSize = 10
+PoolTimeout = "4s"
+MinIdleConns = 5
+MaxIdleConns = 10
+MaxActiveConns = 100
+ConnMaxIdleTime = "30m"
+
+[DB.Mongo]
+URI = "mongodb://mongodb:27017/?readPreference=primary"
+ConnectTimeout = "10s"
+MaxPoolSize = 100
+MinPoolSize = 5
+MaxConnIdleTime = "30m"
+ServerSelectionTimeout = "5s"
+HeartbeatInterval = "10s"
+RetryWrites = true
+RetryReads = true
+Direct = false
+ReplicaSet = ""
+MaxConnecting = 10
+
+[Log]
+Level = "debug"
+FrameworkLevel = "info"  # 底层框架(gactor/gcluster)日志等级, 可独立设置
+Caller = true
+CallerSkip = 0
+EnableStd = true
+
+[Migration]
+SnapshotTTL = "5m"
+ReadinessTTL = "15s"
+AdminToken = "dev-migration-token"
+BuildVersion = "dev"
+ProtocolVersion = "v1"
+MaxConcurrentActors = 16
+MaxConcurrentForwards = 256

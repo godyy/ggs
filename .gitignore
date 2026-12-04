@@ -1,7 +1,6 @@
 bin/
 volumes/
 docker/dev/.env
-docker/dev/configs
 .design
 .vscode
 .trae/documents

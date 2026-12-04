@@ -55,6 +55,9 @@ jobs:
         with:
           # 与本仓库 .golangci.yml(v1 配置格式) 保持一致
           version: v1.64.8
+          # 用 runner 的 Go(由 go.mod 决定) 从源码构建, 避免官方预编译二进制的构建 Go 版本
+          # 低于 go.mod 要求, 触发 "Go language version ... lower than the targeted Go version"(exit 3)
+          install-mode: goinstall
 
   gen-drift:
     name: 生成物漂移校验
@@ -137,8 +140,17 @@ jobs:
         run: make gen_gdconf
       - name: 启动业务服务(login/platform/game/worker/agent)
         run: |
+          set +e
           docker compose -f docker/dev/docker-compose.yaml up -d \
             login platform game game-worker-w1 agent
+          code=$?
+          echo "compose up exit code: ${code}"
+          docker compose -f docker/dev/docker-compose.yaml ps
+          if [ "${code}" -ne 0 ]; then
+            echo "::error::业务服务启动失败, 导出容器日志"
+            docker compose -f docker/dev/docker-compose.yaml logs --no-color --tail 200
+            exit "${code}"
+          fi
       - name: 等待服务就绪
         run: |
           set -euo pipefail

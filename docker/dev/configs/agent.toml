@@ -1,0 +1,69 @@
+# 开发环境配置文件
+
+# 服务端口（严格匹配结构体字段名）
+Port = 20001
+
+# 认证公钥路径
+TokenKeyPath = "./configs/secret_key/auth_pub.pem"
+
+# HTTP端口
+HttpPort = 8888
+
+# 是否开启pprof
+EnablePProf = true
+
+# 集群配置（严格匹配结构体字段名）
+[Cluster]
+Port = 20002 # 集群端口
+
+# 集群核心配置（严格匹配结构体字段名）
+[Cluster.Core]
+EtcdEndPoints = ["etcd:2379"]
+EtcdRoot = "/ggs/cluster"
+EtcdWatchPrefix = "/game-worker"
+ExpectedConcurrentSessions = 1000 # 预期同时存在的会话数量
+
+# 握手配置（严格匹配结构体字段名）
+[Cluster.Core.Handshake]
+Token = "dev-token-123"  # 握手令牌
+Timeout = "5s"  # 握手超时时间
+
+# 会话配置（严格匹配结构体字段名）
+[Cluster.Core.Session]
+PendingPacketQueueSize = 1024  # 待处理包队列大小
+MaxPacketLength = 1048576  # 最大包长度
+ReadBufSize = 8192  # 读取缓冲区大小
+WriteBufSize = 8192  # 写入缓冲区大小
+ReadWriteTimeout = "10s"  # 读写超时时间
+BatchWriteLimit = 10  # 批量写入限制
+BatchWriteTimeLmit = "1ms"  # 批量写入时间限制
+TickInterval = "2s"  # 心跳间隔
+HeartbeatTimeout = "5s"  # 心跳超时时间
+InactiveTimeout = "10m"  # 非活动超时时间
+
+# 数据库配置
+[DB]
+
+# Redis配置
+[DB.Redis]
+Addrs = ["redis:6379"]
+Username = ""
+Password = ""
+DB = 0
+DialTimeout = "5s"
+ReadWriteTimeout = "3s"
+PoolSize = 10
+PoolTimeout = "4s"
+MinIdleConns = 5
+MaxIdleConns = 10
+MaxActiveConns = 100
+ConnMaxIdleTime = "30m"
+
+# 日志配置
+[Log]
+Level = "debug"
+FrameworkLevel = "info"  # 底层框架(gactor/gcluster)日志等级, 可独立设置
+Caller = true
+CallerSkip = 0
+# Development = true
+EnableStd = true
