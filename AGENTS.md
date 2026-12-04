@@ -52,6 +52,7 @@
   - 本地客户端 / 机器人工具。
   - 交互式 CLI 基于 `github.com/chzyer/readline`，支持多级自动补全（命令/参数）。
   - protobuf JSON 输入/模板使用 `google.golang.org/protobuf/encoding/protojson`（例如 `sendreq`），可通过 `EmitUnpopulated` 输出 0 值字段。
+  - `burst <MsgName> <count> {json}`：单连接连续发送 N 条相同请求、不等待回复，用于突发压测（制造目标 Actor 信箱积压）。
 
 各服务自己的接线、handler、配置封装、服务私有 infra 放在：
 
@@ -64,7 +65,7 @@ app/<service>/internal
 旧的共享 `app/internal` 已迁移到根级 `internal/`。根级 `internal/` 是项目共享层，不是通用基础设施层。
 
 - `internal/base`
-  - 项目常量、生命周期钩子注册表（泛化 `Hook`）、logger 初始化、packet helper、nodeutil。
+  - 项目常量、生命周期钩子注册表（泛化 `Hook`）、logger 初始化（业务层 / 底层框架分层等级）、packet helper、nodeutil。
 
 - `internal/infra/actors`
   - 项目 Actor 类别、Define、模型、持久化接入。
@@ -73,7 +74,7 @@ app/<service>/internal
   - 项目共享 Mongo 模型与 repo。
 
 - `internal/infra/mongobd`
-  - 对 `ggskit/infra/mongobd` 的项目封装，增加后台消费者处理。
+  - 对 `ggskit/infra/mongobd` 的项目封装，增加后台消费者处理，并注册后台队列深度指标（`ggs_mongobd_*`，区分 worker 待执行队列与回调队列）。
 
 - `internal/infra/monitor`
   - 监控 / 探针的轻量路由适配。
@@ -310,12 +311,14 @@ internal/base/nodeutil
 make gen_gdconf
 ```
 
-### 5.9 修改日志与链路追踪（traceId）
+### 5.9 修改日志与链路追踪（traceId / serverId）
 
 - 链路追踪 ID：`ggskit/base/trace`（W3C 风格 128 位随机 TraceID，无采样）。
 - 跨 Actor / 节点透传：S2S 负载头为 `[PID 4B][TraceID 16B][proto]`；`Context` / `CbCtx` 承载 traceId，异步 RPC / AsyncCall 回调恢复时还原发起时 traceId，定时器回调注入新 root。
 - 出站消息（RPC / Cast / Reply / AsyncCall）必须走 `internal/infra/actor` 语法糖，由语法糖自动携带 traceId，不要绕过。
 - 日志实例：`internal/infra/actor` 的 `ActorSugared` / `CActorSugared` 的 `Log()` 按 traceId 缓存并统一嵌入 `id` / `trace_id` 字段；业务日志统一用 `actor.ActorLog` / `actor.CtxLog` / `<actor>.Log()`，不要再直接 `logger.Get()`。
+- 日志等级分层：`internal/base/logger` 从同一 base logger 派生两个实例——业务层 `Get()` 与底层框架 `GetFramework()`，等级分别取自 `Config.Level` / `Config.FrameworkLevel`（用 `zap.IncreaseLevel` 抬高）；gactor / gcluster 相关组件用 `GetFramework()`，业务日志用 `Get()` / 语法糖日志。
+- `serverId` 字段按作用域分层注入，不要一刀切塞进 `internal/base/logger`：与区服 1:1 的进程（`game` fixed 节点、`agent`）经 `logger.Init(cfg, fields...)` 注入进程级全局字段；可跨区服的 `game` worker 中 `serverId` 非进程常量，改由 `Log()` 对实现了 `ServerIDCarrier` 的 Actor（如 `Player`）在 Actor 级注入。
 - 跨 goroutine（如 `persist` 后台回调、`mongobd` 消费协程）需在 Actor goroutine 内提前派生带 `trace_id` 的 logger，避免读取到错误的 ambient traceId。
 
 ### 5.10 新增启动 / 停机步骤
@@ -330,6 +333,22 @@ make gen_gdconf
 - 停机步骤与启动大致逆序，遵循「先摘流（http / listen / readiness）→ 停 actor → 停存储 → 停 cluster」。
 - 启动 fail-fast，停机 best-effort；停机步骤内部不做中断，错误经编排器 `OnError` 通告。
 - 流程函数在调用 `Start` / `Stop` 时传入，不在库内预先注册。
+
+### 5.11 新增 / 修改监控指标与告警
+
+指标落点按归属选择：
+
+- Actor 通用指标（数量 / 定时器 / RPC / Cast / 迁移 / 信箱积压）：属于通用能力，改 `ggskit/infra/actor/metrics`（实现 gactor 的 `ServiceMonitor` / `ServiceMailboxMonitor` 等），不要在本仓库本地化实现。
+- 信箱容量与触发/复位水位线参数：`internal/infra/actor/actors/actors.go` 的 `mailboxParamsByCategory`（按 `category` 配置）。
+- 请求量 / 处理耗时：`internal/infra/monitor`（`RequestObserver`），由 `internal/infra/actor` 在回复时回调采集。
+- 慢请求日志：`internal/infra/actor/init.go` 的 `SlowRequestThreshold`，请求回复时耗时超阈值记 `slow actor request` 慢日志（含 `category` / `message` / `duration`，自带 `id` / `trace_id`）；`app/game` 侧对应 `[Actor] SlowRequestThreshold` 配置（见 §7）。
+- `mongobd` 后台队列深度：`internal/infra/mongobd/metrics.go`（`GaugeFunc` 抓取时读 `QueueStats()` / 回调队列长度）。
+- panic 上报：`internal/infra/actor` 的 `PanicObserver` / `ReportPanic`（业务层 recover 拦截后补报；见 §5.9）。
+
+接线与配套：
+
+- 注册表在 `app/<service>/internal/app` 的 `metrics` 启动步骤统建，Actor / 请求 / mongobd 指标共用同一注册表暴露 `/metrics`，由 `EnableMetrics` 开关控制。
+- 告警规则 / 看板放 `docker/dev/monitoring/prometheus/rules/*.yml` 与 `docker/dev/monitoring/grafana/dashboards/*.json`（目录整体挂载，新增文件即被加载）；`app/game` 运维手册见 `docs/ops/actor-mailbox-runbook.md`。
 
 ---
 
@@ -430,6 +449,7 @@ func GetLevelOfItems(level int32) []*Item {
 - `-config-path` 指定 TOML 配置。
 - `agent` 和 `game` 要求 `env-server-id`。
 - `game` 派生 DB 名：`game_<serverId>`。
+- `game` 的 `[Actor] SlowRequestThreshold` 控制慢请求日志阈值（`<=0` 关闭，见 §5.11）。
 - registry / `ServerStore` 复用服务现有 Redis client，不新增重复客户端或配置源。
 - 服务启动 / 停机流程由 `ggskit/infra/app` 编排，步骤在 `app/<service>/internal/app/app.go` 显式声明，不预先注册。
 
@@ -522,6 +542,7 @@ make run_client
 - 不要用宽泛运行期 fallback 掩盖接线错误。
 - 如果下层已经持有事实来源，不要重复缓存状态。
 - 业务日志统一携带 `trace_id`（`ActorLog` / `CtxLog` / `<actor>.Log()`），跨 Actor 出站走 `internal/infra/actor` 语法糖透传 traceId。
+- 同步 Actor handler 的 panic 由 `internal/infra/actor/handler` 的 dispatch 层统一 `recover`（回复 `ECInternalError` + 经 `PanicObserver` 上报），新增 handler 不要自行 `recover`；异步 handler 回调路径的 panic 目前不由该层覆盖。
 
 ---
 
@@ -540,4 +561,5 @@ make run_client
 - 若改动涉及 Actor 迁移，`OnMigrateOut` / `OnMigrateIn` 是否保持幂等？
 - 是否避免在热点路径用 `CtxK` 暂存大对象，或引入无必要的泛型特化？
 - 新增 / 修改日志是否使用带 `trace_id` 的日志实例？出站消息是否经语法糖透传 traceId？
+- 新增 / 修改 Actor handler 是否避免自行 `recover`（panic 已由 handler 层统一兜底并上报）？
 - 新增启动 / 停机逻辑是否经 `ggskit/infra/app` 编排，且停机遵循「先摘流 → 停 actor → 停存储」？

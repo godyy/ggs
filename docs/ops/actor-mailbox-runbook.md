@@ -19,6 +19,8 @@
 
 **重要**：`ggs_actor_mailbox_length` 只在越过/回落水位线时采样，不是实时容量占比。因此告警以 `full` / `blocked` / `high_water` 事件为主，`length` 仅用于观察积压幅度。
 
+**下游佐证（mongobd 后台队列）**：落盘走 mongobd 后台 worker 池，队列深度单独暴露——`ggs_mongobd_queue_length` / `ggs_mongobd_queue_capacity`（worker 待执行队列）与 `ggs_mongobd_callback_queue_length` / `ggs_mongobd_callback_queue_capacity`（回调队列）。前者积压说明 Mongo 执行慢、后者说明回调消费慢；看板见 `docker/dev/monitoring/grafana/dashboards/mongobd.json`。
+
 ## 2. 告警含义与处置
 
 | 告警 | 级别 | 含义 | 处置方向 |
@@ -42,7 +44,7 @@
 3. **看慢日志**：搜慢请求日志（`slow actor request`，阈值由 `[Actor] SlowRequestThreshold` 控制），日志自带 `id` 与 `trace_id`，可按 `message` 聚合，并用 `trace_id` 串起全链路。
 4. **区分灌入突增 vs 消费变慢**：
    - 请求量上升且积压上升 → 灌入突增（扩容 / 限流）。
-   - 请求量平稳但积压上升 → 消费变慢（下游 DB / 锁 / 计算）。
+   - 请求量平稳但积压上升 → 消费变慢（下游 DB / 锁 / 计算），此时看 `GGS Mongobd 后台队列` 看板确认积压是否落在落盘队列（worker / 回调）。
 
 ## 4. 水位线调参
 
@@ -57,7 +59,7 @@ docker compose -f docker/dev/docker-compose.yaml up -d
 ```
 
 - Prometheus：http://localhost:9090 （告警规则 Alerts 页）
-- Grafana：http://localhost:3000 （匿名 Admin，Dashboard 目录 `GGS` → `GGS Actor 信箱积压`）
+- Grafana：http://localhost:3000 （匿名 Admin，Dashboard 目录 `GGS` → `GGS Actor 信箱积压` / `GGS Mongobd 后台队列` / `GGS Actor Panic`）
 
 ## 6. 复现压测（burst）
 
