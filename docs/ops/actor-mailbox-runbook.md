@@ -1,6 +1,7 @@
 # Actor 信箱积压 Runbook
 
 > 配套：指标定义见 `docker/dev/monitoring/prometheus/rules/actor_mailbox.yml`，看板见 `docker/dev/monitoring/grafana/dashboards/actor_mailbox.json`。
+> Panic 相关：告警规则见 `docker/dev/monitoring/prometheus/rules/actor_panic.yml`，看板见 `docker/dev/monitoring/grafana/dashboards/actor_panic.json`。
 
 ## 1. 关键指标
 
@@ -25,6 +26,14 @@
 | `ActorMailboxFull` | critical | 普通信箱满，消息被拒（有丢消息风险） | 立即扩容 / 限流 / 排查消费阻塞 |
 | `ActorPriMailboxBlocked` | warning | 优先信箱阻塞 | 排查高优先消息突发或消费变慢 |
 | `ActorMailboxHighWater` | warning | 信箱越过水位线（提示性） | 结合慢日志判断是否消费变慢 |
+| `ActorPanic` | critical | Actor 处理消息发生 panic | 按日志 `handler panic recovered` 的堆栈与 `trace_id` 定位缺陷 |
+
+**Panic 处置**：`ActorPanic` 来自 `ggs_actor_action_total{action="panic"}`。业务 handler 的 panic 由 `internal/infra/actor/handler` 的 `recoverHandler` 兜底——记录带堆栈与 `trace_id` 的日志、向请求方回复 `ECInternalError`（不再等到 RPC 超时）并补报 panic 事件；框架层（`actorHandleMsg` 等）的 panic 经 `monitorActorPanic` 计入同一指标。看板见 `docker/dev/monitoring/grafana/dashboards/actor_panic.json`（Panic 总数 / 按 `category` 分布）。排查步骤：
+
+1. 在「GGS Actor Panic」看板按 `category` 确认是哪些 Actor 类别、是否集中在单一类别。
+2. 按 `category` 与时间窗搜日志 `handler panic recovered`，读取堆栈定位到具体代码。
+3. 用日志的 `trace_id` 串起该请求的完整链路，确认触发条件与输入。
+4. 修复缺陷；`ActorPanic` 恢复为 0 后告警自动 resolved。
 
 ## 3. 排查步骤
 

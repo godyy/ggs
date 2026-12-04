@@ -1,0 +1,18 @@
+# Actor panic 告警规则.
+#
+# 业务 handler panic 由 internal/infra/actor/handler 的 recoverHandler 兜底:
+# 记录带堆栈与 trace_id 的日志、回复内部错误并补报 panic 事件.
+# 框架层(actorHandleMsg 等)的 panic 同样经 monitorActorPanic 计入同一指标.
+# 指标: ggs_actor_action_total{action="panic", category="..."}.
+groups:
+  - name: ggs-actor-panic
+    rules:
+      # 任意 Actor panic: 说明存在未被兜住的代码缺陷, 需定位修复.
+      - alert: ActorPanic
+        expr: increase(ggs_actor_action_total{action="panic"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.category }} 类别 Actor 发生 panic"
+          description: "过去 5 分钟内 {{ $labels.category }} 类别 Actor panic {{ $value }} 次, 请结合日志(handler panic recovered)与 trace_id 定位."

@@ -50,7 +50,10 @@ func (a *appImpl) startActor() error {
 	}
 
 	// 启用指标采集时初始化采集器, 复用共享注册表暴露 /metrics.
-	var requestObserver actor.RequestObserver
+	var (
+		requestObserver actor.RequestObserver
+		panicObserver   actor.PanicObserver
+	)
 	if a.config.EnableMetrics {
 		registry := a.metricsRegistry
 		a.actorMetrics, err = gactorMetrics.New(&gactorMetrics.Config{
@@ -71,6 +74,12 @@ func (a *appImpl) startActor() error {
 			return pkgerrors.WithMessage(reqErr, "new request metrics")
 		}
 		requestObserver = requestMetrics.Observe
+
+		// 业务层 recover 拦截 panic 后, 框架层不再上报, 由此处补报 panic 事件,
+		// 复用 ggskit 既有的 ggs_actor_action_total{action="panic"} 指标.
+		panicObserver = func(category gactor.ActorCategory) {
+			a.actorMetrics.MonitorActorAmount(gactor.MonitorActorPanic, category, 1)
+		}
 	}
 
 	// 初始化 Actor；Player 会通过 ServerStore 取得其所属区服。
@@ -81,6 +90,7 @@ func (a *appImpl) startActor() error {
 		MigrationStore:       a.migrationStore,
 		ServerStore:          a.actorServerStore,
 		RequestObserver:      requestObserver,
+		PanicObserver:        panicObserver,
 		SlowRequestThreshold: a.config.Actor.SlowRequestThreshold,
 	})
 	a.actorRouter = actor.NewRouter(actor.RouterConfig{ServerStore: a.actorServerStore})

@@ -9,6 +9,10 @@ import (
 	"github.com/godyy/ggskit/infra/actor"
 )
 
+// PanicObserver panic 观察者, 用于上报业务 handler 的 panic 事件.
+// category 为发生 panic 的 Actor 分类.
+type PanicObserver func(category gactor.ActorCategory)
+
 // InitConfig 初始化配置.
 type InitConfig struct {
 	Persist              *persist.InitConfig // 持久化配置
@@ -18,6 +22,7 @@ type InitConfig struct {
 	MigrationStore       *MigrationStore     // 迁移快照存储
 	ServerStore          *ServerStore        // Player 稳定区服归属存储
 	RequestObserver      RequestObserver     // 请求指标观察者, 为 nil 时不采集
+	PanicObserver        PanicObserver       // panic 观察者, 为 nil 时不采集
 	SlowRequestThreshold time.Duration       // 慢请求日志阈值, <=0 时不记录
 }
 
@@ -28,6 +33,7 @@ var (
 	actorSaveDelay       time.Duration     // actor 保存延迟
 	migrationStore       *MigrationStore   // 迁移快照存储
 	serverStore          *ServerStore      // Player 稳定区服归属存储
+	panicObserver        PanicObserver     // panic 观察者, 为 nil 时不采集
 	slowRequestThreshold time.Duration     // 慢请求日志阈值, <=0 时不记录
 )
 
@@ -43,10 +49,19 @@ func Init(cfg *InitConfig) {
 	migrationStore = cfg.MigrationStore
 	serverStore = cfg.ServerStore
 	requestObserver = cfg.RequestObserver
+	panicObserver = cfg.PanicObserver
 	slowRequestThreshold = cfg.SlowRequestThreshold
 	actorSugarUtil = actor.NewActorSugarUtil(ProtoRegistry)
 	contextSugarUtil = actor.NewContextSugarUtil(ProtoRegistry)
 	initialized = true
+}
+
+// ReportPanic 上报一次业务 handler panic.
+// 业务层 recover 拦截 panic 后, 框架层的 panic 上报不再触发, 故由业务层补报.
+func ReportPanic(category gactor.ActorCategory) {
+	if panicObserver != nil {
+		panicObserver(category)
+	}
 }
 
 // GetMigrationStore 获取迁移快照存储.
