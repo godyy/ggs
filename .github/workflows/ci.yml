@@ -155,28 +155,30 @@ jobs:
             echo "::error::${name} (${host}:${port}) 未就绪"
             return 1
           }
+          # 轮询直到条件满足, 超时则失败退出(避免服务未就绪却静默继续)
+          wait_until() {
+            local desc=$1
+            shift
+            for _ in $(seq 1 60); do
+              if "$@"; then
+                echo "${desc} 就绪"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "::error::${desc} 超时未就绪"
+            return 1
+          }
           wait_port login    localhost 8080
           wait_port platform localhost 8081
           wait_port agent    localhost 21001
           wait_port game     localhost 22088
           wait_port worker-w1 localhost 22089
           # game 固定节点 readiness(依赖 mongo/redis 可用)
-          for _ in $(seq 1 60); do
-            if curl -sf http://localhost:22088/probe/readyz >/dev/null; then
-              echo "game readyz ok"
-              break
-            fi
-            sleep 2
-          done
+          wait_until "game readyz" curl -sf http://localhost:22088/probe/readyz
           # worker w1 进入 serving 后才可承接新玩家
-          for _ in $(seq 1 60); do
-            state=$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w1 state || true)
-            if [ "${state}" = "serving" ]; then
-              echo "worker w1 serving"
-              break
-            fi
-            sleep 2
-          done
+          wait_until "worker w1 serving" \
+            sh -c 'test "$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w1 state)" = "serving"'
       - name: 运行黄金链路集成测试
         run: make test-integration
       - name: 失败时导出服务日志
