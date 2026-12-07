@@ -2,6 +2,9 @@ version: '3.8'
 
 name: ggs_dev
 
+# gdconf 配置版本默认值, 版本库名由前缀 gdconf_ 与版本拼装(前缀见 internal/base/consts.GdConfDBPrefix).
+x-gdconf-version: &gdconf-version "${GGS_GDCONF_VER:-dev}"
+
 services:
   # Redis服务
   redis:
@@ -124,7 +127,7 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-server-id", "${GGS_GAME_SERVER_ID:-1}", "-env-gdconf-db", "${GGS_GDCONF_DB:-gdconf_dev}","-env-role","fixed"]
+    command: ["-env-server-id", "${GGS_GAME_SERVER_ID:-1}", "-env-gdconf-version", *gdconf-version,"-env-role","fixed"]
     ports:
       - "${GGS_GAME_CLUSTER_PORT:-22002}:20002"
       - "${GGS_GAME_MONITOR_PORT:-22088}:8888"
@@ -145,7 +148,7 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-gdconf-db", "${GGS_GDCONF_DB:-gdconf_dev}", "-env-role", "worker", "-env-worker-id", "w1", "-env-state", "serving"]
+    command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w1", "-env-state", "serving"]
     ports:
       - "${GGS_GAME_WORKER_W1_MONITOR_PORT:-22089}:8888"
     volumes:
@@ -165,7 +168,7 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-gdconf-db", "${GGS_GDCONF_DB:-gdconf_dev}", "-env-role", "worker", "-env-worker-id", "w2", "-env-state", "standby"]
+    command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w2", "-env-state", "standby"]
     ports:
       - "${GGS_GAME_WORKER_W2_MONITOR_PORT:-22090}:8888"
     volumes:
@@ -185,7 +188,7 @@ services:
   #       condition: service_healthy
   #     etcd:
   #       condition: service_healthy
-  #   command: ["-env-gdconf-db", "${GGS_GDCONF_DB:-gdconf_dev}", "-env-role", "worker", "-env-worker-id", "w3", "-env-state", "serving"]
+  #   command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w3", "-env-state", "serving"]
   #   ports:
   #     - "${GGS_GAME_WORKER_W3_MONITOR_PORT:-22091}:8888"
   #   volumes:
@@ -205,7 +208,7 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-gdconf-db", "${GGS_GDCONF_DB:-gdconf_dev}", "-env-role", "worker", "-env-worker-id", "w4", "-env-state", "standby"]
+    command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w4", "-env-state", "standby"]
     ports:
       - "${GGS_GAME_WORKER_W4_MONITOR_PORT:-22092}:8888"
     volumes:

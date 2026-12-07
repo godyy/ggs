@@ -28,9 +28,9 @@ func (e *Env) applyFlags() {
 		panic("env: env-server-id is required and must > 0")
 	}
 
-	gdconfDB, ok := env.GetFlagValue[string]("gdconf-db")
-	if ok && gdconfDB != "" {
-		e.gdconfDB = gdconfDB
+	gdconfVer, ok := env.GetFlagValue[string]("gdconf-version")
+	if ok && gdconfVer != "" {
+		e.gdconfVer = gdconfVer
 	}
 
 	workerID, _ := env.GetFlagValue[string]("worker-id")
@@ -52,7 +52,7 @@ func (e *Env) applyFlags() {
 
 func init() {
 	env.AddFlag("server-id", int64(0), "server id")
-	env.AddFlag("gdconf-db", "gdconf_dev", "gdconf db name")
+	env.AddFlag("gdconf-version", "dev", "gdconf config version")
 	env.AddFlag("role", "", "game role: fixed or worker")
 	env.AddFlag("worker-id", "", "worker id")
 	env.AddFlag("state", "standby", "worker state: standby or serving")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/godyy/gactor"
@@ -15,6 +16,7 @@ import (
 	"github.com/godyy/ggs/internal/infra/actor"
 	imongobd "github.com/godyy/ggs/internal/infra/mongobd"
 	"github.com/godyy/ggs/internal/infra/systems"
+	"github.com/godyy/ggs/internal/utils/gdconfutils"
 	"github.com/godyy/ggskit/base/db/mongo"
 	"github.com/godyy/ggskit/base/db/redis"
 	"github.com/godyy/ggskit/base/flags"
@@ -184,10 +186,42 @@ func (a *appImpl) startMongoBD() error {
 	return nil
 }
 
+// currentGDConfVer 当前生效的 gdconf 版本.
+// gdconf 版本库名由 gdconfutils.DBName(version) 拼装, 更新与回滚统一为热加载.
+var currentGDConfVer atomic.Value // string
+
+// GDConfVersion 返回当前生效的 gdconf 版本.
+func GDConfVersion() string {
+	if v := currentGDConfVer.Load(); v != nil {
+		return v.(string)
+	}
+	return Env().GDconfVersion()
+}
+
+// LoadGDConf 从指定版本热加载 gdconf 配置, 返回生效的版本.
+// version 为空时使用当前版本; tables 为空时加载全部表, 否则仅加载指定表.
+func LoadGDConf(version string, tables ...string) (string, error) {
+	if version == "" {
+		version = GDConfVersion()
+	}
+	db := MongoClient().Database(gdconfutils.DBName(version), options.Database().SetReadConcern(readconcern.Majority()))
+
+	if len(tables) == 0 {
+		if err := gdconf.Load(db); err != nil {
+			return "", pkgerrors.WithMessagef(err, "load gdconf version %s", version)
+		}
+	} else if err := gdconf.LoadTable(db, tables...); err != nil {
+		return "", pkgerrors.WithMessagef(err, "load gdconf table of version %s", version)
+	}
+
+	currentGDConfVer.Store(version)
+	return version, nil
+}
+
 // loadGdconf 加载导表配置.
 func (a *appImpl) loadGdconf() error {
-	db := a.mongoClient.Database(Env().GDconfDB(), options.Database().SetReadConcern(readconcern.Majority()))
-	return gdconf.Load(db)
+	_, err := LoadGDConf(Env().GDconfVersion())
+	return err
 }
 
 // startSystems 启动系统模块.

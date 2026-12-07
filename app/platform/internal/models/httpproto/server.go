@@ -8,6 +8,7 @@ type ServerCreateReq struct {
 type ServerReloadGDConfReq struct {
 	AllServers bool     `json:"all_servers"` // 是否重载所有服务器配置
 	ServerIds  []int64  `json:"server_ids"`  // 服务器ID列表
+	Version    string   `json:"version"`     // 目标gdconf版本, 为空时重载当前版本
 	All        bool     `json:"all"`         // 是否加载所有配置
 	Tables     []string `json:"tables"`      // 要加载的配置表
 }

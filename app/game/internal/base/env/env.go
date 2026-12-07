@@ -28,7 +28,7 @@ type Env struct {
 
 	serverId    int64       // 服务器ID
 	db          string      // 服务器数据库名称
-	gdconfDB    string      // gdconf数据库名称
+	gdconfVer   string      // gdconf配置版本
 	role        Role        // 进程角色
 	workerID    string      // worker 节点名称
 	workerState WorkerState // worker 初始接入状态
@@ -56,9 +56,9 @@ func (e *Env) DB() string {
 	return e.db
 }
 
-// GDconfDB gdconf数据库名称
-func (e *Env) GDconfDB() string {
-	return e.gdconfDB
+// GDconfVersion gdconf配置版本
+func (e *Env) GDconfVersion() string {
+	return e.gdconfVer
 }
 
 // Role 返回进程运行角色.

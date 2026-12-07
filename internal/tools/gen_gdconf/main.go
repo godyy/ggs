@@ -10,6 +10,7 @@ import (
 	exportcode "github.com/godyy/gexcels/export/code"
 	exportdata "github.com/godyy/gexcels/export/data"
 	"github.com/godyy/gexcels/parse"
+	"github.com/godyy/ggs/internal/utils/gdconfutils"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
@@ -26,7 +27,7 @@ func main() {
 	structFile := flag.String("struct-file", "", "struct file")
 	codePath := flag.String("code-path", "", "code path")
 	mongoURI := flag.String("mongo-uri", "", "mongo uri")
-	mongoDB := flag.String("mongo-db", "", "mongo db")
+	version := flag.String("version", "", "gdconf config version")
 	flag.Parse()
 
 	if *excelPath == "" {
@@ -38,9 +39,11 @@ func main() {
 	if *mongoURI == "" {
 		log.Fatalf("-mongo-uri is required")
 	}
-	if *mongoDB == "" {
-		log.Fatalf("-mongo-db is required")
+	if *version == "" {
+		log.Fatalf("-version is required")
 	}
+
+	mongoDB := gdconfutils.DBName(*version)
 
 	mongoCliOpts := options.Client().
 		ApplyURI(*mongoURI).
@@ -49,9 +52,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("connect mongo at %s failed: %v", *mongoURI, err)
 	}
-	mgoDB := mongoCli.Database(*mongoDB)
+	mgoDB := mongoCli.Database(mongoDB)
 	if err := mgoDB.Drop(context.Background()); err != nil {
-		log.Fatalf("drop mongo db %s failed: %v", *mongoDB, err)
+		log.Fatalf("drop mongo db %s failed: %v", mongoDB, err)
 	}
 
 	parseOptions := &parse.Options{
@@ -73,6 +76,6 @@ func main() {
 	}
 
 	if err := exportdata.ExportBson(parser, mgoDB); err != nil {
-		log.Fatalf("export bson to mongo [%s][%s] failed: %v", *mongoURI, *mongoDB, err)
+		log.Fatalf("export bson to mongo [%s][%s] failed: %v", *mongoURI, mongoDB, err)
 	}
 }

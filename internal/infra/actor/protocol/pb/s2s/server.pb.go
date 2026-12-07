@@ -104,10 +104,14 @@ func (x *GetServerNameResp) GetServerName() string {
 }
 
 // 重载gdconf配置.
+// gdconf 版本库命名为 gdconf_<版本>(前缀见 GdConfDBPrefix 常量),
+// 更新与回滚均通过热加载实现: version 指向目标版本(为空表示重载当前版本),
+// 回滚即加载旧版本.
 type ReloadGDConfReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	All           bool                   `protobuf:"varint,1,opt,name=all,proto3" json:"all,omitempty"`      // 是否全体重载
-	Tables        []string               `protobuf:"bytes,2,rep,name=tables,proto3" json:"tables,omitempty"` // 需重载的表名
+	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"` // 目标gdconf版本, 为空时重载当前版本
+	All           bool                   `protobuf:"varint,2,opt,name=all,proto3" json:"all,omitempty"`        // 是否重载全部表
+	Tables        []string               `protobuf:"bytes,3,rep,name=tables,proto3" json:"tables,omitempty"`   // 需重载的表名(all 为 true 时忽略)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -142,6 +146,13 @@ func (*ReloadGDConfReq) Descriptor() ([]byte, []int) {
 	return file_s2s_server_proto_rawDescGZIP(), []int{2}
 }
 
+func (x *ReloadGDConfReq) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
 func (x *ReloadGDConfReq) GetAll() bool {
 	if x != nil {
 		return x.All
@@ -161,6 +172,7 @@ type ReloadGDConfResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"` // 是否成功
 	Err           string                 `protobuf:"bytes,2,opt,name=err,proto3" json:"err,omitempty"`          // 错误信息
+	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`  // 重载后生效的gdconf版本
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -209,6 +221,13 @@ func (x *ReloadGDConfResp) GetErr() string {
 	return ""
 }
 
+func (x *ReloadGDConfResp) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
 var File_s2s_server_proto protoreflect.FileDescriptor
 
 const file_s2s_server_proto_rawDesc = "" +
@@ -218,13 +237,15 @@ const file_s2s_server_proto_rawDesc = "" +
 	"\x11GetServerNameResp\x12\x1e\n" +
 	"\n" +
 	"serverName\x18\x01 \x01(\tR\n" +
-	"serverName\";\n" +
-	"\x0fReloadGDConfReq\x12\x10\n" +
-	"\x03all\x18\x01 \x01(\bR\x03all\x12\x16\n" +
-	"\x06tables\x18\x02 \x03(\tR\x06tables\">\n" +
+	"serverName\"U\n" +
+	"\x0fReloadGDConfReq\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x10\n" +
+	"\x03all\x18\x02 \x01(\bR\x03all\x12\x16\n" +
+	"\x06tables\x18\x03 \x03(\tR\x06tables\"X\n" +
 	"\x10ReloadGDConfResp\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x10\n" +
-	"\x03err\x18\x02 \x01(\tR\x03errB;Z9github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2sb\x06proto3"
+	"\x03err\x18\x02 \x01(\tR\x03err\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversionB;Z9github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2sb\x06proto3"
 
 var (
 	file_s2s_server_proto_rawDescOnce sync.Once

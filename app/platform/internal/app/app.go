@@ -164,3 +164,8 @@ func Config() *config.Config {
 func Env() *env.Env {
 	return appInst.env
 }
+
+// MongoClient 返回 mongo 客户端.
+func MongoClient() *mongo.Client {
+	return appInst.mongoClient
+}

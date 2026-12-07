@@ -13,13 +13,18 @@ message GetServerNameResp {
 }
 
 // 重载gdconf配置.
+// gdconf 版本库命名为 gdconf_<版本>(前缀见 GdConfDBPrefix 常量),
+// 更新与回滚均通过热加载实现: version 指向目标版本(为空表示重载当前版本),
+// 回滚即加载旧版本.
 message ReloadGDConfReq {
-  bool all = 1;               // 是否全体重载
-  repeated string tables = 2; // 需重载的表名
+  string version = 1;         // 目标gdconf版本, 为空时重载当前版本
+  bool all = 2;               // 是否重载全部表
+  repeated string tables = 3; // 需重载的表名(all 为 true 时忽略)
 }
 
 // 重载gdconf配置响应.
 message ReloadGDConfResp {
-  bool success = 1; // 是否成功
-  string err = 2;   // 错误信息
+  bool success = 1;   // 是否成功
+  string err = 2;     // 错误信息
+  string version = 3; // 重载后生效的gdconf版本
 }

@@ -35,7 +35,7 @@ gen_gdconf:
 		-enum-file "$(enum_file)" \
 		-struct-file "$(struct_file)" \
 		-code-path "./internal/gdconf" \
-		-mongo-db "gdconf_$(ver)" \
+		-version "$(ver)" \
 		-mongo-uri "$(mongo_uri)"
 	goimports -w ./internal/gdconf
 		

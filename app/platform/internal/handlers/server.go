@@ -109,8 +109,9 @@ func (s *serverHandler) handleServerReloadGDConf(c *gin.Context, req *httpproto.
 					Category: actor.CategoryServer.ActorCategory(),
 					ID:       serverId,
 				}, &pbs2s.ReloadGDConfReq{
-					All:    req.All,
-					Tables: req.Tables,
+					Version: req.Version,
+					All:     req.All,
+					Tables:  req.Tables,
 				}, reloadTimeout)
 				if err != nil {
 					chFailed <- httpproto.ServerReloadFailed{

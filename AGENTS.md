@@ -47,6 +47,7 @@
 - `app/platform`
   - HTTP 平台服务, 对接平台相关业务。
   - 目前只简单实现了创建服务元数据的业务，预注册固定节点 `Server` Actor，后续会根据需求扩展其他业务。
+  - 提供 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`）。
 
 - `app/client`
   - 本地客户端 / 机器人工具。
@@ -90,7 +91,7 @@ app/<service>/internal
   - `.proto` 源文件、生成代码、协议注册表、生成工具。
 
 - `internal/utils`
-  - 项目共享工具，例如 Gin / HTTP helper。
+  - 项目共享工具，例如 Gin / HTTP helper、gdconf 版本库名拼装（`gdconfutils.DBName`）。
 
 ### 2.3 `ggskit` 边界
 
@@ -305,10 +306,12 @@ internal/base/nodeutil
 
 - 代码位置：`internal/gdconf`
 - 数据源：MongoDB（game 启动时会加载）
+- 版本：配置表以 MongoDB database 为版本单位，库名由 `gdconfutils.DBName(version)` 拼装为 `gdconf_<版本>`（前缀 `consts.GdConfDBPrefix`）；导表工具与运行时共用同一拼装逻辑，各版本 database 并存。
+- 热加载：`platform` `/server/reload-gdconf` 扇出各 `Server` Actor，经 S2S `ReloadGDConfReq` 按 `version` 热加载（空则重载当前版本），更新与回滚统一；版本列表由 `/gdconf/versions` 直连 Mongo 返回。
 - 修改流程：优先修改导表源（默认 `../ggs_excels`），然后执行：
 
 ```bash
-make gen_gdconf
+make gen_gdconf ver=<版本>
 ```
 
 ### 5.9 修改日志与链路追踪（traceId / serverId）
@@ -449,6 +452,7 @@ func GetLevelOfItems(level int32) []*Item {
 - `-config-path` 指定 TOML 配置。
 - `agent` 和 `game` 要求 `env-server-id`。
 - `game` 派生 DB 名：`game_<serverId>`。
+- `game` 的 gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`），版本库名为 `gdconf_<version>`（前缀见 `consts.GdConfDBPrefix`，由 `gdconfutils.DBName` 拼装）。
 - `game` 的 `[Actor] SlowRequestThreshold` 控制慢请求日志阈值（`<=0` 关闭，见 §5.11）。
 - registry / `ServerStore` 复用服务现有 Redis client，不新增重复客户端或配置源。
 - 服务启动 / 停机流程由 `ggskit/infra/app` 编排，步骤在 `app/<service>/internal/app/app.go` 显式声明，不预先注册。
