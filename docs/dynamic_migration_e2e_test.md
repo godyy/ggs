@@ -6,6 +6,13 @@
 - 目标：验证迁移期间的 worker 接入隔离、Player 状态迁移、已有连接转发和迁移收尾。
 - 覆盖范围：`standby -> receiving -> serving`、源 `serving -> draining`、agent 选点、gactor 迁移收敛、`finish-forward` 和 `finalize`。
 
+> 自动化回归：核心用例已落成集成测试 `app/client/internal/mode/migration_test.go`（`//go:build integration`），
+> 通过 `make test-integration` 运行，并已接入 CI 的 integration job（依赖 `w1=serving`、`w2=standby`、`w3=serving`、`w4=standby`）：
+> - `TestPlayerMigration`：单目标核心链路，覆盖 worker 状态流转、迁移期接入隔离、Actor Registry 位置切换、业务无断连与 `finish-forward`/`finalize` 收尾；
+> - `TestPlayerMigrationFanOut`：扩容一对多迁移（`w1 -> w2 + w4`），校验 `Actors[].TargetNodeID` 分布在 `w2`/`w4` 且 `Phase=migrated`、混合目标时顶层 `TargetNodeID` 为空、各 Actor 目标与 Rendezvous 预测一致；
+> - `TestPlayerMigrationInvalidTargets`：异常分支，覆盖空目标列表/空节点 ID/重复节点 ID/目标为源节点/非 worker 类别/目标不在线/目标非 `standby` 均返回 `400`，且不改变任何 worker 状态；
+> - `TestPlayerMigrationSourceShutdown`：源下线，迁移收尾后 `docker stop w1`，校验 readiness 记录被删除且已迁移玩家请求直达 `w2`（无 docker CLI 时自动跳过）。
+
 ## 前置条件
 
 1. 构建 game、agent、login 镜像并启动 Docker 开发环境：

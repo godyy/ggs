@@ -166,7 +166,7 @@ jobs:
         run: |
           set +e
           docker compose -f docker/dev/docker-compose.yaml up -d \
-            login platform game game-worker-w1 agent
+            login platform game game-worker-w1 game-worker-w2 game-worker-w3 game-worker-w4 agent
           code=$?
           echo "compose up exit code: ${code}"
           docker compose -f docker/dev/docker-compose.yaml ps
@@ -210,11 +210,20 @@ jobs:
           wait_port agent    localhost 21001
           wait_port game     localhost 22088
           wait_port worker-w1 localhost 22089
+          wait_port worker-w2 localhost 22090
+          wait_port worker-w3 localhost 22091
+          wait_port worker-w4 localhost 22092
           # game 固定节点 readiness(依赖 mongo/redis 可用)
           wait_until "game readyz" curl -sf http://localhost:22088/probe/readyz
-          # worker w1 进入 serving 后才可承接新玩家
+          # 动态迁移 E2E 前置: w1=serving(源), w2/w4=standby(目标), w3=serving(承接新玩家)
           wait_until "worker w1 serving" \
             sh -c 'test "$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w1 state)" = "serving"'
+          wait_until "worker w2 standby" \
+            sh -c 'test "$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w2 state)" = "standby"'
+          wait_until "worker w3 serving" \
+            sh -c 'test "$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w3 state)" = "serving"'
+          wait_until "worker w4 standby" \
+            sh -c 'test "$(docker exec ggs_redis redis-cli HGET actor:migration:worker:game-worker/w4 state)" = "standby"'
       - name: 运行黄金链路集成测试
         run: make test-integration
       - name: 失败时导出服务日志
