@@ -1,0 +1,70 @@
+# Actor 动态迁移告警规则.
+#
+# 迁移事件由 gactor 经 ServiceMigrationMonitor 上报, ggskit 采集为:
+#   - ggs_migration_action_total{action="..."} 迁移运行时事件计数(见下);
+#   - ggs_migration_converged_seconds 迁移收敛耗时直方图.
+# 动作取值: start / wait_for_slot / retry / takeover_success / takeover_failure /
+#   forward_success / forward_failure / forward_busy / control_denied / converged / finalized.
+# 处置手册见 docs/ops/migration-runbook.md.
+groups:
+  - name: ggs-actor-migration
+    rules:
+      # 目标端接管/恢复失败 -> 迁移无法完成, Actor 可能滞留在源端或迁移态.
+      - alert: ActorMigrationTakeOverFailure
+        expr: increase(ggs_migration_action_total{action="takeover_failure"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Actor 迁移接管失败(节点 {{ $labels.instance }})"
+          description: "过去 5 分钟内接管失败 {{ $value }} 次, 迁移可能无法收敛, 请检查目标节点状态与日志(见迁移 runbook §4)."
+
+      # 业务消息转发失败 -> 迁移期存在丢消息风险.
+      - alert: ActorMigrationForwardFailure
+        expr: increase(ggs_migration_action_total{action="forward_failure"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Actor 迁移消息转发失败(节点 {{ $labels.instance }})"
+          description: "过去 5 分钟内转发失败 {{ $value }} 次, 请检查源/目标连通性与 actor_migration 日志."
+
+      # 转发背压拒绝 -> 迁移期目标端处理不及, 请求被拒.
+      - alert: ActorMigrationForwardBusy
+        expr: increase(ggs_migration_action_total{action="forward_busy"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Actor 迁移转发背压拒绝(节点 {{ $labels.instance }})"
+          description: "过去 5 分钟内因背压拒绝转发 {{ $value }} 次, 目标端可能过载, 建议降低迁移并发(MaxConcurrentActors/Forwards)."
+
+      # 迁移控制包来源校验失败 -> 可能是错误节点触发的迁移控制, 需排查.
+      - alert: ActorMigrationControlDenied
+        expr: increase(ggs_migration_action_total{action="control_denied"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Actor 迁移控制包被拒绝(节点 {{ $labels.instance }})"
+          description: "过去 5 分钟内控制包来源校验失败 {{ $value }} 次, 请确认迁移控制消息来源合法."
+
+      # 频繁重试 -> 迁移不健康(槽位不足/目标未就绪), 提示性告警.
+      - alert: ActorMigrationRetry
+        expr: increase(ggs_migration_action_total{action="retry"}[15m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Actor 迁移频繁重试(节点 {{ $labels.instance }})"
+          description: "过去 15 分钟内重试 {{ $value }} 次, 请检查迁移并发槽位与目标 standby 状态."
+
+      # 迁移收敛耗时偏高 -> 单次迁移拖尾, 结合快照与慢日志定位.
+      - alert: ActorMigrationSlowConverge
+        expr: histogram_quantile(0.95, sum(rate(ggs_migration_converged_seconds_bucket[30m])) by (le)) > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Actor 迁移收敛耗时偏高(节点 {{ $labels.instance }})"
+          description: "过去 30 分钟迁移收敛 P95 约 {{ $value }}s(阈值 30s), 请检查转发时延与落盘压力."

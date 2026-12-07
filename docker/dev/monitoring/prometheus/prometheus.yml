@@ -1,4 +1,4 @@
-# Prometheus 配置: 抓取 ggs game 各节点 /metrics, 并加载 Actor 信箱积压 / panic 告警规则.
+# Prometheus 配置: 抓取 ggs game 各节点 /metrics, 并加载 Actor 信箱积压 / panic / 迁移告警规则.
 # 注意: 目前仅 app/game 暴露 /metrics, agent/login/platform 未接入.
 global:
   scrape_interval: 15s

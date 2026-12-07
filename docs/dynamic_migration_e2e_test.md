@@ -11,7 +11,10 @@
 > - `TestPlayerMigration`：单目标核心链路，覆盖 worker 状态流转、迁移期接入隔离、Actor Registry 位置切换、业务无断连与 `finish-forward`/`finalize` 收尾；
 > - `TestPlayerMigrationFanOut`：扩容一对多迁移（`w1 -> w2 + w4`），校验 `Actors[].TargetNodeID` 分布在 `w2`/`w4` 且 `Phase=migrated`、混合目标时顶层 `TargetNodeID` 为空、各 Actor 目标与 Rendezvous 预测一致；
 > - `TestPlayerMigrationInvalidTargets`：异常分支，覆盖空目标列表/空节点 ID/重复节点 ID/目标为源节点/非 worker 类别/目标不在线/目标非 `standby` 均返回 `400`，且不改变任何 worker 状态；
-> - `TestPlayerMigrationSourceShutdown`：源下线，迁移收尾后 `docker stop w1`，校验 readiness 记录被删除且已迁移玩家请求直达 `w2`（无 docker CLI 时自动跳过）。
+> - `TestPlayerMigrationSourceShutdown`：源下线，迁移收尾后 `docker stop w1`，校验 readiness 记录被删除且已迁移玩家请求直达 `w2`（无 docker CLI 时自动跳过）；
+> - `TestWorkerRollingUpdate`：滚动更新，迁移收尾后 `docker restart w1` 模拟新版本发布，校验新实例以新 `instance_id` 重新注册并复位为 `serving`、已迁移玩家不被回迁且不受源重启影响（无 docker CLI 时自动跳过）。
+>
+> 运维手册见 `docs/ops/migration-runbook.md`，告警规则见 `docker/dev/monitoring/prometheus/rules/actor_migration.yml`。
 
 ## 前置条件
 

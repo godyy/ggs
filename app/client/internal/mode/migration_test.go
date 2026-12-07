@@ -855,3 +855,91 @@ func TestPlayerMigrationSourceShutdown(t *testing.T) {
 	runDocker(t, "start", cfg.w1Container)
 	waitWorkerRegistered(t, redisCli, workerW1NodeID, 30*time.Second)
 }
+
+// waitWorkerInstanceChanged 轮询直到 worker 以新实例(instance_id 变化)重新注册.
+func waitWorkerInstanceChanged(t *testing.T, redisCli *goredis.Client, nodeID, oldInstanceID string, timeout time.Duration) actorinfra.WorkerReadiness {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if rd, err := actorinfra.GetWorkerReadiness(context.Background(), redisCli, nodeID); err == nil && rd.InstanceID != "" && rd.InstanceID != oldInstanceID {
+			return rd
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("worker %s 未在 %s 内以新实例重新注册(旧实例 %s)", nodeID, timeout, oldInstanceID)
+	return actorinfra.WorkerReadiness{}
+}
+
+// TestWorkerRollingUpdate 覆盖滚动更新: 迁走源端玩家并收尾后, 重启源实例模拟新版本发布,
+// 校验新实例以新 instance_id 重新注册并复位为 serving, 旧玩家不被回迁且不受源重启影响.
+func TestWorkerRollingUpdate(t *testing.T) {
+	cfg := loadMigrationConfig(t)
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("未找到 docker CLI, 跳过滚动更新用例")
+	}
+
+	mongoCli := itMongo(t, cfg.mongoURI)
+	redisCli := itRedis(t, cfg.redisAddr)
+	ensureServer(t, cfg.itConfig, mongoCli)
+
+	// 前置: w1=serving(源), w2=standby(目标), w3=serving.
+	ensureWorkerStates(t, redisCli, map[string]actorinfra.WorkerAdmissionState{
+		workerW1NodeID: actorinfra.WorkerStateServing,
+		workerW2NodeID: actorinfra.WorkerStateStandby,
+		workerW3NodeID: actorinfra.WorkerStateServing,
+	})
+	// 无论成败, 结束前恢复 w1, 避免影响后续用例.
+	t.Cleanup(func() { runDocker(t, "start", cfg.w1Container) })
+
+	signKey, err := utils.LoadSignKey(cfg.signKeyPath)
+	if err != nil {
+		t.Fatalf("load sign key %s failed: %v", cfg.signKeyPath, err)
+	}
+
+	// 记录滚动更新前的 w1 实例 ID, 作为"新实例"断言基线.
+	before, err := actorinfra.GetWorkerReadiness(context.Background(), redisCli, workerW1NodeID)
+	if err != nil {
+		t.Fatalf("读取 w1 就绪记录失败: %v", err)
+	}
+	if before.InstanceID == "" {
+		t.Fatal("w1 实例 ID 为空, 前置不满足")
+	}
+
+	// 玩家 A 落在 w1 并保持周期心跳.
+	sessA, playerA := loginPlayerOnWorker(t, cfg, signKey, redisCli, workerW1NodeID)
+	defer sessA.Close()
+	hb, stopHB := startHeartbeat(sessA)
+	defer stopHB()
+	time.Sleep(300 * time.Millisecond)
+
+	// 迁移 w1 -> w2 并收尾, 使 w1 无玩家驻留, 可安全滚动更新.
+	if status, body := postMigration(t, cfg, "/admin/migration/start", map[string]any{"targetNodeIds": []string{workerW2NodeID}}); status != http.StatusAccepted {
+		t.Fatalf("start migration status=%d body=%s", status, body)
+	}
+	waitMigrationConverged(t, cfg, 60*time.Second)
+	waitWorkerState(t, redisCli, workerW2NodeID, actorinfra.WorkerStateServing, 15*time.Second)
+	if status, body := postMigration(t, cfg, "/admin/migration/finish-forward", nil); status != http.StatusOK {
+		t.Fatalf("finish-forward status=%d body=%s", status, body)
+	}
+	if status, body := postMigration(t, cfg, "/admin/migration/finalize", nil); status != http.StatusOK {
+		t.Fatalf("finalize status=%d body=%s", status, body)
+	}
+	waitPlayerRegistryNode(t, redisCli, playerA, workerW2NodeID, 15*time.Second)
+
+	// 重启 w1 模拟滚动发布新版本: 新实例重新注册, 并以启动参数把接入状态复位为 serving.
+	runDocker(t, "restart", cfg.w1Container)
+	after := waitWorkerInstanceChanged(t, redisCli, workerW1NodeID, before.InstanceID, 40*time.Second)
+	if after.State != actorinfra.WorkerStateServing {
+		t.Fatalf("滚动更新后 w1 状态=%s, 期望 serving", after.State)
+	}
+
+	// 已迁移玩家 A 不受源重启影响: 心跳直达 w2, Registry 仍指向 w2.
+	if _, err := sessA.SendReq(&pbc2s.HeartbeatReq{}); err != nil {
+		t.Fatalf("w1 滚动更新后玩家 A 心跳失败: %v", err)
+	}
+	sent, failed, firstErr := hb.snapshot()
+	if sent == 0 || failed > 0 {
+		t.Fatalf("滚动更新期间心跳异常: sent=%d failed=%d err=%v", sent, failed, firstErr)
+	}
+	waitPlayerRegistryNode(t, redisCli, playerA, workerW2NodeID, 5*time.Second)
+}
