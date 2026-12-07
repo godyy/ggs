@@ -23,6 +23,10 @@ func (a *appImpl) startCluster() error {
 		return errors.New("cluster port not specified")
 	}
 	node := selfNode(fmt.Sprintf("%s:%d", ip, port))
+
+	// 注入 S2S 握手协议版本, 与 C2S 共用同一版本常量, 避免双源漂移.
+	a.config.Cluster.Core.Handshake.Version = uint32(consts.ProtocolVersion)
+
 	clusterCfg := &cluster.ServiceConfig{
 		Core:           &a.config.Cluster.Core,
 		Self:           node,

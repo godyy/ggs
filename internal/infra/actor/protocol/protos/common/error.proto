@@ -6,11 +6,12 @@ option go_package = "github.com/godyy/ggs/internal/infra/actor/protocol/pb/commo
 
 // 错误码
 enum ErrCode {
-  ECSuccess = 0;       // 成功.
-  ECInternalError = 1; // 内部错误.
-  ECInvalidPacket = 2; // 无效的数据包.
-  ECInvalidToken = 3;  // 无效的令牌.
-  ECLoginTimeout = 4;  // 登陆超时.
+  ECSuccess = 0;                 // 成功.
+  ECInternalError = 1;           // 内部错误.
+  ECInvalidPacket = 2;           // 无效的数据包.
+  ECInvalidToken = 3;            // 无效的令牌.
+  ECLoginTimeout = 4;            // 登陆超时.
+  ECProtocolVersionMismatch = 5; // 协议版本不匹配.
 
   // 道具系统 [1000, 1999]
   ECItemNotEnough = 1000; // 道具数量不足.

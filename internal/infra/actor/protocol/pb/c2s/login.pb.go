@@ -25,11 +25,12 @@ const (
 type DisconnectPush_Reason int32
 
 const (
-	DisconnectPush_Unknown      DisconnectPush_Reason = 0 // 未知.
-	DisconnectPush_SystemError  DisconnectPush_Reason = 1 // 系统错误.
-	DisconnectPush_Disconnect   DisconnectPush_Reason = 2 // 被断开.
-	DisconnectPush_AnotherLogin DisconnectPush_Reason = 3 // 另一个登录.
-	DisconnectPush_LoginTimeout DisconnectPush_Reason = 4 // 登录超时.
+	DisconnectPush_Unknown                 DisconnectPush_Reason = 0 // 未知.
+	DisconnectPush_SystemError             DisconnectPush_Reason = 1 // 系统错误.
+	DisconnectPush_Disconnect              DisconnectPush_Reason = 2 // 被断开.
+	DisconnectPush_AnotherLogin            DisconnectPush_Reason = 3 // 另一个登录.
+	DisconnectPush_LoginTimeout            DisconnectPush_Reason = 4 // 登录超时.
+	DisconnectPush_ProtocolVersionMismatch DisconnectPush_Reason = 5 // 协议版本不匹配.
 )
 
 // Enum value maps for DisconnectPush_Reason.
@@ -40,13 +41,15 @@ var (
 		2: "Disconnect",
 		3: "AnotherLogin",
 		4: "LoginTimeout",
+		5: "ProtocolVersionMismatch",
 	}
 	DisconnectPush_Reason_value = map[string]int32{
-		"Unknown":      0,
-		"SystemError":  1,
-		"Disconnect":   2,
-		"AnotherLogin": 3,
-		"LoginTimeout": 4,
+		"Unknown":                 0,
+		"SystemError":             1,
+		"Disconnect":              2,
+		"AnotherLogin":            3,
+		"LoginTimeout":            4,
+		"ProtocolVersionMismatch": 5,
 	}
 )
 
@@ -79,10 +82,11 @@ func (DisconnectPush_Reason) EnumDescriptor() ([]byte, []int) {
 
 // 登陆请求.
 type LoginReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // 令牌.
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Token           string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`                      // 令牌.
+	ProtocolVersion uint32                 `protobuf:"varint,2,opt,name=protocolVersion,proto3" json:"protocolVersion,omitempty"` // 协议版本.
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *LoginReq) Reset() {
@@ -120,6 +124,13 @@ func (x *LoginReq) GetToken() string {
 		return x.Token
 	}
 	return ""
+}
+
+func (x *LoginReq) GetProtocolVersion() uint32 {
+	if x != nil {
+		return x.ProtocolVersion
+	}
+	return 0
 }
 
 // 登陆响应.
@@ -387,25 +398,27 @@ var File_c2s_login_proto protoreflect.FileDescriptor
 
 const file_c2s_login_proto_rawDesc = "" +
 	"\n" +
-	"\x0fc2s/login.proto\x12\x03c2s\x1a\x13common/player.proto\" \n" +
+	"\x0fc2s/login.proto\x12\x03c2s\x1a\x13common/player.proto\"J\n" +
 	"\bLoginReq\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"B\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\x12(\n" +
+	"\x0fprotocolVersion\x18\x02 \x01(\rR\x0fprotocolVersion\"B\n" +
 	"\tLoginResp\x125\n" +
 	"\tcharacter\x18\x01 \x01(\v2\x17.c2s.LoginCharacterRespR\tcharacter\"C\n" +
 	"\x11LoginCharacterReq\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\tR\x03uid\x12\x1c\n" +
 	"\taccountId\x18\x02 \x01(\x03R\taccountId\"<\n" +
 	"\x12LoginCharacterResp\x12&\n" +
-	"\x04base\x18\x01 \x01(\v2\x12.common.PlayerBaseR\x04base\"\xa0\x01\n" +
+	"\x04base\x18\x01 \x01(\v2\x12.common.PlayerBaseR\x04base\"\xbd\x01\n" +
 	"\x0eDisconnectPush\x122\n" +
-	"\x06reason\x18\x01 \x01(\x0e2\x1a.c2s.DisconnectPush.ReasonR\x06reason\"Z\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x1a.c2s.DisconnectPush.ReasonR\x06reason\"w\n" +
 	"\x06Reason\x12\v\n" +
 	"\aUnknown\x10\x00\x12\x0f\n" +
 	"\vSystemError\x10\x01\x12\x0e\n" +
 	"\n" +
 	"Disconnect\x10\x02\x12\x10\n" +
 	"\fAnotherLogin\x10\x03\x12\x10\n" +
-	"\fLoginTimeout\x10\x04\"\x0e\n" +
+	"\fLoginTimeout\x10\x04\x12\x1b\n" +
+	"\x17ProtocolVersionMismatch\x10\x05\"\x0e\n" +
 	"\fHeartbeatReq\"\x0f\n" +
 	"\rHeartbeatRespB;Z9github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2sb\x06proto3"
 

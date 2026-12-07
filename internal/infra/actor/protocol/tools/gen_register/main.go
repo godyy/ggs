@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/godyy/ggs/internal/infra/actor/protocol/tools/internal/protocolgen"
 	pkgerrors "github.com/pkg/errors"
 )
 
@@ -20,8 +21,6 @@ const pbPkgPathRoot = "github.com/godyy/ggs/internal/infra/actor/protocol/pb/"
 
 // pbCommonPath 导出common Pb的路径.
 const pbCommonPath = "common"
-
-var registrableMessageSuffixes = []string{"Req", "Resp", "Push", "Ntf"}
 
 type commonTarget uint8
 
@@ -35,18 +34,18 @@ type commonMessageRegistration struct {
 	Target commonTarget
 }
 
-var commonMessageRegistrations = []commonMessageRegistration{
-	{Name: "Error", Target: commonTargetC2S | commonTargetS2S},
-	{Name: "Success", Target: commonTargetC2S | commonTargetS2S},
-}
+// commonMessageRegistrations 由共享的 common 消息名派生(经 c2s / s2s 双向注册).
+var commonMessageRegistrations = buildCommonMessageRegistrations()
 
-func isRegistrableMessageName(name string) bool {
-	for _, suffix := range registrableMessageSuffixes {
-		if strings.HasSuffix(name, suffix) {
-			return true
-		}
+func buildCommonMessageRegistrations() []commonMessageRegistration {
+	regs := make([]commonMessageRegistration, 0, len(protocolgen.CommonMessages))
+	for _, name := range protocolgen.CommonMessages {
+		regs = append(regs, commonMessageRegistration{
+			Name:   name,
+			Target: commonTargetC2S | commonTargetS2S,
+		})
 	}
-	return false
+	return regs
 }
 
 func commonMessagesFor(target commonTarget) []string {
@@ -105,7 +104,7 @@ func parseRegistrableMessageNamesInDir(protoDir string) ([]string, error) {
 			return nil, err
 		}
 		for _, name := range msgNames {
-			if !isRegistrableMessageName(name) {
+			if !protocolgen.IsRegistrableMessageName(name) {
 				continue
 			}
 			if _, ok := seen[name]; ok {

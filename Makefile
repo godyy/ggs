@@ -1,7 +1,38 @@
-.PHONY: all protos secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gen_gdconf test-integration docker docker-agent docker-game docker-login docker-platform
+.PHONY: all protos check-proto-compat gen-errcode check-errcode secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gen_gdconf test-integration docker docker-agent docker-game docker-login docker-platform
 
 protos:
 	cd internal/infra/actor/protocol && make protos
+	$(MAKE) gen-errcode
+
+# 校验协议向后兼容(需先 make protos 生成 descriptor.pb). 默认与当前锁文件比对,
+# 传 compat_base_lock 可与基线分支锁文件比对, 例如:
+#   make check-proto-compat compat_base_lock=/tmp/main.pid.lock.json
+check-proto-compat: compat_descriptor_set ?= ./internal/infra/actor/protocol/registry/descriptor.pb
+check-proto-compat: compat_base_lock ?= ./internal/infra/actor/protocol/registry/pid.lock.json
+check-proto-compat:
+	go run ./internal/infra/actor/protocol/tools/gen_pidlock \
+		-mode=check \
+		-descriptor-set=$(compat_descriptor_set) \
+		-lock=$(compat_base_lock)
+
+# 生成错误码汇总文档(需先 make protos 生成 descriptor.pb); 随 make protos 一并刷新.
+gen-errcode: errcode_descriptor_set ?= ./internal/infra/actor/protocol/registry/descriptor.pb
+gen-errcode: errcode_out ?= ./docs/ops/error-codes.md
+gen-errcode:
+	go run ./internal/tools/gen_errcode \
+		-mode=gen \
+		-descriptor-set=$(errcode_descriptor_set) \
+		-services-root=. \
+		-out=$(errcode_out)
+
+# 校验错误码登记: Actor 协议值唯一且落段位、HTTP 服务内值唯一、const 与映射一致.
+# 详见 docs/ops/error-codes.md
+check-errcode: errcode_descriptor_set ?= ./internal/infra/actor/protocol/registry/descriptor.pb
+check-errcode:
+	go run ./internal/tools/gen_errcode \
+		-mode=check \
+		-descriptor-set=$(errcode_descriptor_set) \
+		-services-root=.
 
 secret_key: secret_key_alg := Ed25519
 secret_key:

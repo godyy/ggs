@@ -8,7 +8,8 @@ option go_package = "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s";
 
 // 登陆请求.
 message LoginReq {
-  string token = 1; // 令牌.
+  string token = 1;           // 令牌.
+  uint32 protocolVersion = 2; // 协议版本.
 }
 
 // 登陆响应.
@@ -26,11 +27,12 @@ message LoginCharacterResp { common.PlayerBase base = 1; }
 // 断开连接推送.
 message DisconnectPush {
   enum Reason {
-    Unknown = 0;      // 未知.
-    SystemError = 1;  // 系统错误.
-    Disconnect = 2;   // 被断开.
-    AnotherLogin = 3; // 另一个登录.
-    LoginTimeout = 4; // 登录超时.
+    Unknown = 0;                 // 未知.
+    SystemError = 1;             // 系统错误.
+    Disconnect = 2;              // 被断开.
+    AnotherLogin = 3;            // 另一个登录.
+    LoginTimeout = 4;            // 登录超时.
+    ProtocolVersionMismatch = 5; // 协议版本不匹配.
   }
 
   Reason reason = 1; // 原因.

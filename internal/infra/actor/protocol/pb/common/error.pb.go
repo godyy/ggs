@@ -25,11 +25,12 @@ const (
 type ErrCode int32
 
 const (
-	ErrCode_ECSuccess       ErrCode = 0 // 成功.
-	ErrCode_ECInternalError ErrCode = 1 // 内部错误.
-	ErrCode_ECInvalidPacket ErrCode = 2 // 无效的数据包.
-	ErrCode_ECInvalidToken  ErrCode = 3 // 无效的令牌.
-	ErrCode_ECLoginTimeout  ErrCode = 4 // 登陆超时.
+	ErrCode_ECSuccess                 ErrCode = 0 // 成功.
+	ErrCode_ECInternalError           ErrCode = 1 // 内部错误.
+	ErrCode_ECInvalidPacket           ErrCode = 2 // 无效的数据包.
+	ErrCode_ECInvalidToken            ErrCode = 3 // 无效的令牌.
+	ErrCode_ECLoginTimeout            ErrCode = 4 // 登陆超时.
+	ErrCode_ECProtocolVersionMismatch ErrCode = 5 // 协议版本不匹配.
 	// 道具系统 [1000, 1999]
 	ErrCode_ECItemNotEnough ErrCode = 1000 // 道具数量不足.
 	// 聊天系统 [2000, 2999]
@@ -58,6 +59,7 @@ var (
 		2:    "ECInvalidPacket",
 		3:    "ECInvalidToken",
 		4:    "ECLoginTimeout",
+		5:    "ECProtocolVersionMismatch",
 		1000: "ECItemNotEnough",
 		2000: "ECChatRoomNotExists",
 		2001: "ECChatRoomMemberIsSelf",
@@ -81,6 +83,7 @@ var (
 		"ECInvalidPacket":                 2,
 		"ECInvalidToken":                  3,
 		"ECLoginTimeout":                  4,
+		"ECProtocolVersionMismatch":       5,
 		"ECItemNotEnough":                 1000,
 		"ECChatRoomNotExists":             2000,
 		"ECChatRoomMemberIsSelf":          2001,
@@ -131,13 +134,14 @@ var File_common_error_proto protoreflect.FileDescriptor
 
 const file_common_error_proto_rawDesc = "" +
 	"\n" +
-	"\x12common/error.proto\x12\x06common*\xce\x04\n" +
+	"\x12common/error.proto\x12\x06common*\xed\x04\n" +
 	"\aErrCode\x12\r\n" +
 	"\tECSuccess\x10\x00\x12\x13\n" +
 	"\x0fECInternalError\x10\x01\x12\x13\n" +
 	"\x0fECInvalidPacket\x10\x02\x12\x12\n" +
 	"\x0eECInvalidToken\x10\x03\x12\x12\n" +
-	"\x0eECLoginTimeout\x10\x04\x12\x14\n" +
+	"\x0eECLoginTimeout\x10\x04\x12\x1d\n" +
+	"\x19ECProtocolVersionMismatch\x10\x05\x12\x14\n" +
 	"\x0fECItemNotEnough\x10\xe8\a\x12\x18\n" +
 	"\x13ECChatRoomNotExists\x10\xd0\x0f\x12\x1b\n" +
 	"\x16ECChatRoomMemberIsSelf\x10\xd1\x0f\x12\x1a\n" +

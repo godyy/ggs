@@ -15,6 +15,7 @@ import (
 	"github.com/godyy/ggs/app/client/internal/mode"
 	"github.com/godyy/ggs/app/client/internal/mode/internal/session"
 	"github.com/godyy/ggs/app/client/internal/mode/internal/utils"
+	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/bench"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
 	"github.com/godyy/ggskit/utils/ctxutils"
@@ -270,7 +271,7 @@ func (p *Pool) bootRobot(uid string) (*session.Session, error) {
 	}
 
 	// 登录游戏.
-	if _, err := sess.SendReq(&pbc2s.LoginReq{Token: agentToken}); err != nil {
+	if _, err := sess.SendReq(&pbc2s.LoginReq{Token: agentToken, ProtocolVersion: consts.ProtocolVersion}); err != nil {
 		sess.Close()
 		return nil, pkgerrors.WithMessage(err, "login")
 	}

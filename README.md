@@ -56,6 +56,7 @@ internal/
 ├── models/          # 共享业务模型（如登录 token 载荷）
 ├── gdconf/          # 导表生成配置（MongoDB 数据源）
 ├── protocol/        # .proto 源、生成代码、注册表、工具
+├── tools/           # 跨切面生成 / 校验工具（gen_errcode / gen_gdconf / benchcheck 等）
 └── utils/           # 共享工具（Gin / HTTP helper、gdconf 版本库名拼装）
 ```
 
@@ -79,8 +80,8 @@ internal/
 
 主要 Go 依赖（均以 vendor 方式引入）：
 
-- [gactor](https://github.com/godyy/gactor) `v0.4.20` — Actor 运行时
-- [ggskit](https://github.com/godyy/ggskit) `v0.2.20` — 通用工具包
+- [gactor](https://github.com/godyy/gactor) `v0.4.23` — Actor 运行时
+- [ggskit](https://github.com/godyy/ggskit) `v0.2.26` — 通用工具包
 - `gcluster` / `gnet` / `gmpsc` / `gtimewheel` / `gevent` / `grendezvous` / `glog`
 
 本地中间件依赖：
@@ -128,7 +129,9 @@ go test ./app/agent/internal/infra/router ./internal/infra/mongobd
 修改协议后：
 
 ```bash
-make protos
+make protos                  # 重新生成协议、PID 锁与错误码登记文档
+make check-proto-compat      # 校验协议向后兼容（禁止删除/改名/重编号等破坏性变更）
+make check-errcode           # 校验错误码（值唯一、落段位、const 与映射一致）
 go test ./...
 ```
 
@@ -153,5 +156,8 @@ make bench-verify           # 校验阈值并与基线做回归比对
 - [AGENTS.md](AGENTS.md) — 目录边界、硬约束、常见改动落点、风格约定
 - [服务器架构分析报告.md](docs/服务器架构分析报告.md) — 底层框架、应用层组件、泛型与性能分析
 - [服务器架构发展建议.md](docs/服务器架构发展建议.md) — 后续迭代路线图与实施清单
+- [协议向后兼容规则](docs/ops/protocol-compat.md) — 协议破坏性变更约定与 PID 锁门禁
+- [协议版本协商](docs/ops/protocol-version-negotiation.md) — C2S / S2S 建链握手版本校验方案
+- [错误码登记](docs/ops/error-codes.md) — 错误码段位约定与集中登记（工具生成）
 - [Actor 信箱积压 Runbook](docs/ops/actor-mailbox-runbook.md) — 信箱积压指标、告警处置与压测复现
 - [压测与基准 Runbook](docs/ops/bench-runbook.md) — 机器人压测参数、报告解读、基线固化与门禁校验

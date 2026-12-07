@@ -131,7 +131,7 @@ github.com/goccy/go-yaml/token
 ## explicit; go 1.24.0
 github.com/godyy/gactor
 github.com/godyy/gactor/internal/utils
-# github.com/godyy/gcluster v0.0.12
+# github.com/godyy/gcluster v0.0.13
 ## explicit; go 1.23
 github.com/godyy/gcluster
 github.com/godyy/gcluster/center
@@ -149,7 +149,7 @@ github.com/godyy/gexcels/export/data
 github.com/godyy/gexcels/internal/log
 github.com/godyy/gexcels/internal/utils
 github.com/godyy/gexcels/parse
-# github.com/godyy/ggskit v0.2.24
+# github.com/godyy/ggskit v0.2.26
 ## explicit; go 1.25.0
 github.com/godyy/ggskit/base/auth/jwt
 github.com/godyy/ggskit/base/codec/c2s

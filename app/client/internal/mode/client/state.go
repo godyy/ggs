@@ -85,7 +85,8 @@ func (s *stateLoginLogic) run(c *Client) {
 
 	// 登录.
 	_, err := sendReq[*pbc2s.LoginReq, *pbc2s.LoginResp](c, &pbc2s.LoginReq{
-		Token: c.agentToken,
+		Token:           c.agentToken,
+		ProtocolVersion: consts.ProtocolVersion,
 	})
 	if err != nil {
 		log.Fatalf("login failed, %v", err)

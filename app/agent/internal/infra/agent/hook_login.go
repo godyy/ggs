@@ -11,6 +11,7 @@ import (
 	"github.com/godyy/ggs/app/agent/internal"
 	"github.com/godyy/ggs/app/agent/internal/app"
 	"github.com/godyy/ggs/app/agent/internal/base/log"
+	"github.com/godyy/ggs/internal/base/consts"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
 	pbcommon "github.com/godyy/ggs/internal/infra/actor/protocol/pb/common"
 	"github.com/godyy/ggs/internal/models"
@@ -46,6 +47,16 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 	)
 
 	req := msg.(*pbc2s.LoginReq)
+
+	// 校验协议版本, 不匹配则拒绝登录并断开.
+	if req.ProtocolVersion != consts.ProtocolVersion {
+		a.infoFields("protocol version mismatch",
+			zap.Uint32("clientVersion", req.ProtocolVersion),
+			zap.Uint32("serverVersion", consts.ProtocolVersion))
+		a.sendRespMessage(seq, &pbcommon.Error{Code: pbcommon.ErrCode_ECProtocolVersionMismatch})
+		a.Stop(pbc2s.DisconnectPush_ProtocolVersionMismatch)
+		return
+	}
 
 	// 解析token
 	tokenInfo, errcode := parseLoginToken(a, req.Token)

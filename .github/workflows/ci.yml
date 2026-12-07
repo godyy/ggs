@@ -107,7 +107,7 @@ jobs:
           make gen_gdconf
       - name: 校验无漂移
         run: |
-          paths="internal/infra/actor/protocol internal/gdconf"
+          paths="internal/infra/actor/protocol internal/gdconf docs/ops/error-codes.md"
           if [ -n "$(git status --porcelain -- $paths)" ]; then
             echo "::error::检测到生成物漂移, 请执行 make protos / make gen_gdconf 并提交生成结果"
             git --no-pager diff --stat -- $paths
@@ -115,6 +115,30 @@ jobs:
             exit 1
           fi
           echo "生成物已同步"
+
+      - name: 校验协议向后兼容
+        # 与基线分支的 PID 锁文件比对, 拦截删除/改名消息、删除/改名/改类型/重编号字段等破坏性变更.
+        # 详见 docs/ops/protocol-compat.md
+        run: |
+          set -euo pipefail
+          base_ref="${{ github.base_ref }}"
+          if [ -z "$base_ref" ]; then base_ref="main"; fi
+          git fetch --depth=1 origin "$base_ref"
+          lock="internal/infra/actor/protocol/registry/pid.lock.json"
+          if ! git cat-file -e "origin/${base_ref}:${lock}" 2>/dev/null; then
+            echo "基线分支 ${base_ref} 无锁文件, 跳过兼容校验"
+            exit 0
+          fi
+          git show "origin/${base_ref}:${lock}" > /tmp/base.pid.lock.json
+          go run ./internal/infra/actor/protocol/tools/gen_pidlock \
+            -mode=check \
+            -descriptor-set=./internal/infra/actor/protocol/registry/descriptor.pb \
+            -lock=/tmp/base.pid.lock.json
+
+      - name: 校验错误码登记
+        # 校验 Actor 协议错误码值唯一且落段位、HTTP 服务内值唯一、const 与映射一致.
+        # 详见 docs/ops/error-codes.md
+        run: make check-errcode
 
   integration:
     name: 黄金链路集成测试

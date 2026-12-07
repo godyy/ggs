@@ -6,8 +6,8 @@
 
 主要依赖（均以 vendor 方式引入）：
 
-- `github.com/godyy/gactor v0.4.20`：Actor 运行时。
-- `github.com/godyy/ggskit v0.2.20`：通用工具包（`base` / `infra` / `utils`）。
+- `github.com/godyy/gactor v0.4.23`：Actor 运行时。
+- `github.com/godyy/ggskit v0.2.26`：通用工具包（`base` / `infra` / `utils`）。
 - `github.com/godyy/gcluster` / `gnet` / `gmpsc` / `gtimewheel` / `gevent` / `grendezvous` / `glog`：集群、网络、无锁队列、时间轮、事件、一致性哈希、日志。
 
 项目概览见 `README.md`，架构分析见 `docs/服务器架构分析报告.md`，发展建议见 `docs/服务器架构发展建议.md`。
@@ -89,6 +89,10 @@ app/<service>/internal
 
 - `internal/protocol`
   - `.proto` 源文件、生成代码、协议注册表、生成工具。
+
+- `internal/tools`
+  - 跨切面生成 / 校验工具（既有 `benchcheck` / `gen_gdconf` / `gen_user_token` / `gen_errcode`）。
+  - actor 协议专属工具（`gen_pidlock` / `gen_register`）仍在 `internal/infra/actor/protocol/tools`，不要混放。
 
 - `internal/utils`
   - 项目共享工具，例如 Gin / HTTP helper、gdconf 版本库名拼装（`gdconfutils.DBName`）。
@@ -276,6 +280,8 @@ make protos
   - `app/agent/internal/app/cluster.go`
 
 - 通用 cluster 内核：改 `ggskit`，不要在本仓库本地化实现。
+- S2S 握手协议版本：在 `startCluster` 中由 `consts.ProtocolVersion` 注入 `Core.Handshake.Version`
+  （与 C2S 登录握手共用同一常量，避免双源漂移；`0` 表示不校验）。方案见 `docs/ops/protocol-version-negotiation.md`。
 
 ### 5.5 修改节点构造
 
@@ -374,17 +380,35 @@ internal/infra/actor/protocol
 ├── protos      # 可编辑 .proto 源文件
 ├── pb          # 生成代码，不手工编辑
 ├── registry
-│   ├── c2s     # C2S 注册表（包含生成的 register.go）
-│   └── s2s     # S2S 注册表（包含生成的 register.go）
-└── tools       # 生成工具（gen_register）
+│   ├── c2s            # C2S 注册表（包含生成的 register.go）
+│   ├── s2s            # S2S 注册表（包含生成的 register.go）
+│   ├── descriptor.pb  # 协议描述符集（--include_source_info，供 gen_errcode 取枚举注释）
+│   └── pid.lock.json  # 协议 PID / 字段签名锁（向后兼容基线）
+└── tools       # 生成工具（gen_register / gen_pidlock）
 ```
 
 规则：
 
 - 修改 `.proto` 源文件，不直接改 `.pb.go`。
 - 不直接改带有 `Code generated ... DO NOT EDIT.` 的文件。
-- 修改协议后执行 `make protos`。
+- 修改协议后执行 `make protos`（同时刷新 PID 锁与 `docs/ops/error-codes.md`）。
 - 保持 C2S / S2S 注册与 proto 定义一致。
+- 协议向后兼容：禁止删除 / 改名 / 重编号已有消息、字段、枚举值（会静默改变 PID 或字段签名）。改协议后执行 `make check-proto-compat` 校验。规则见 `docs/ops/protocol-compat.md`；版本协商见 `docs/ops/protocol-version-negotiation.md`。
+
+### 错误码登记
+
+错误码分两类载体，均纳入集中登记与 CI 门禁（汇总见 `docs/ops/error-codes.md`）：
+
+- **Actor 协议侧**：proto 枚举 `common.ErrCode`（`internal/infra/actor/protocol/protos/common/error.proto`）。
+  - 各系统占用独立**段位**（通用 `[0,999]` / 道具 `[1000,1999]` / 聊天 `[2000,2999]`），值必须落在段位内且全局唯一。
+  - 新增系统需在 `error.proto` 追加段位注释，并同步 `docs/ops/error-codes.md` 的段位表与工具 `internal/tools/gen_errcode` 的 `errCodeSegments`。
+- **HTTP 服务侧**：各服务 `app/<service>/internal/base/errs/errcode.go`（`const` 块 + `errCodeStrings` 映射）。
+  - 各服务为**独立命名空间**（跨服务可重叠）；服务内要求值唯一，且每个 `const` 与 `errCodeStrings` 一一对应。
+
+约定：
+
+- `docs/ops/error-codes.md` 为**工具生成物**，不要手工编辑；随 `make protos` 刷新，生成工具 `internal/tools/gen_errcode`。
+- 校验错误码登记（值唯一、落段位、`const` 与映射一致）执行 `make check-errcode`（CI 同名步骤）。
 
 ### gdconf（导表生成代码）
 
@@ -479,7 +503,9 @@ go test ./app/agent/internal/infra/router ./internal/infra/mongobd
 如果改了协议：
 
 ```bash
-make protos
+make protos                 # 重新生成协议、PID 锁与错误码登记文档
+make check-proto-compat     # 校验协议向后兼容
+make check-errcode          # 校验错误码登记
 go test ./...
 ```
 

@@ -1,0 +1,718 @@
+{
+  "version": 1,
+  "messages": {
+    "c2s.ChatHistoryReq": {
+      "pid": 3020805059,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "lastMsgId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.ChatHistoryResp": {
+      "pid": 818467547,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "msgs",
+          "type": "message",
+          "label": "repeated"
+        }
+      ]
+    },
+    "c2s.ChatMsgPush": {
+      "pid": 3883050856,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "msg",
+          "type": "message",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.ChatRoomInviteReq": {
+      "pid": 2443911395,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "targetIds",
+          "type": "int64",
+          "label": "repeated"
+        }
+      ]
+    },
+    "c2s.ChatRoomMemberJoinPush": {
+      "pid": 3537279002,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "newMembers",
+          "type": "message",
+          "label": "repeated"
+        }
+      ]
+    },
+    "c2s.ChatRoomMemberLeavePush": {
+      "pid": 2772147269,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "memberIds",
+          "type": "int64",
+          "label": "repeated"
+        }
+      ]
+    },
+    "c2s.CreateGroupChatRoomReq": {
+      "pid": 3798096287,
+      "fields": [
+        {
+          "number": 1,
+          "name": "name",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "memberIds",
+          "type": "int64",
+          "label": "repeated"
+        }
+      ]
+    },
+    "c2s.DisconnectPush": {
+      "pid": 1892824271,
+      "fields": [
+        {
+          "number": 1,
+          "name": "reason",
+          "type": "enum",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.HeartbeatReq": {
+      "pid": 359620365,
+      "fields": []
+    },
+    "c2s.HeartbeatResp": {
+      "pid": 793587381,
+      "fields": []
+    },
+    "c2s.ItemPush": {
+      "pid": 1577550446,
+      "fields": [
+        {
+          "number": 1,
+          "name": "items",
+          "type": "message",
+          "label": "repeated"
+        }
+      ]
+    },
+    "c2s.JoinChatRoomPush": {
+      "pid": 1793052436,
+      "fields": [
+        {
+          "number": 1,
+          "name": "room",
+          "type": "message",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.LeaveChatRoomReq": {
+      "pid": 1290907067,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.LeaveChatRoomResp": {
+      "pid": 3615028291,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.LoginCharacterReq": {
+      "pid": 1437952243,
+      "fields": [
+        {
+          "number": 1,
+          "name": "uid",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "accountId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.LoginCharacterResp": {
+      "pid": 2073667915,
+      "fields": [
+        {
+          "number": 1,
+          "name": "base",
+          "type": "message",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.LoginReq": {
+      "pid": 3752180426,
+      "fields": [
+        {
+          "number": 1,
+          "name": "token",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "protocolVersion",
+          "type": "uint32",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.LoginResp": {
+      "pid": 3219153596,
+      "fields": [
+        {
+          "number": 1,
+          "name": "character",
+          "type": "message",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.ModifyNameReq": {
+      "pid": 2411361824,
+      "fields": [
+        {
+          "number": 1,
+          "name": "name",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.ModifyNameResp": {
+      "pid": 2660028418,
+      "fields": [
+        {
+          "number": 1,
+          "name": "name",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.SendChatMsgReq": {
+      "pid": 735179550,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "content",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.UseItemReq": {
+      "pid": 3857742161,
+      "fields": [
+        {
+          "number": 1,
+          "name": "itemId",
+          "type": "int32",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "num",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "c2s.UseItemResp": {
+      "pid": 780816705,
+      "fields": [
+        {
+          "number": 1,
+          "name": "itemId",
+          "type": "int32",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "num",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "leftNum",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "common.ChatMsg": {
+      "fields": [
+        {
+          "number": 1,
+          "name": "id",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "senderId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "content",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 4,
+          "name": "createdAt",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "common.ChatRoom": {
+      "fields": [
+        {
+          "number": 1,
+          "name": "base",
+          "type": "message",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "members",
+          "type": "message",
+          "label": "repeated"
+        }
+      ]
+    },
+    "common.ChatRoomBase": {
+      "fields": [
+        {
+          "number": 1,
+          "name": "id",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "type",
+          "type": "int32",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "ownerId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 4,
+          "name": "name",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    },
+    "common.ChatRoomMember": {
+      "fields": [
+        {
+          "number": 1,
+          "name": "id",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "common.ErrArg": {
+      "fields": [
+        {
+          "number": 1,
+          "name": "s",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "i",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "f",
+          "type": "double",
+          "label": "singular"
+        }
+      ]
+    },
+    "common.Error": {
+      "pid": 3837492472,
+      "fields": [
+        {
+          "number": 1,
+          "name": "code",
+          "type": "enum",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "args",
+          "type": "message",
+          "label": "repeated"
+        }
+      ]
+    },
+    "common.Item": {
+      "fields": [
+        {
+          "number": 1,
+          "name": "id",
+          "type": "int32",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "count",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "common.PlayerBase": {
+      "fields": [
+        {
+          "number": 1,
+          "name": "id",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "name",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    },
+    "common.Success": {
+      "pid": 3914044809,
+      "fields": []
+    },
+    "s2s.ActorSaveResultNtf": {
+      "pid": 2240520910,
+      "fields": [
+        {
+          "number": 1,
+          "name": "success",
+          "type": "bool",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.ChatHistoryReq": {
+      "pid": 3164168435,
+      "fields": [
+        {
+          "number": 1,
+          "name": "memberId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "lastMsgId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.ChatHistoryResp": {
+      "pid": 1954091339,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "msgs",
+          "type": "message",
+          "label": "repeated"
+        }
+      ]
+    },
+    "s2s.ChatRoomInviteReq": {
+      "pid": 2787145683,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "inviterId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "targetIds",
+          "type": "int64",
+          "label": "repeated"
+        }
+      ]
+    },
+    "s2s.CreateGroupChatRoomReq": {
+      "pid": 1914133519,
+      "fields": [
+        {
+          "number": 1,
+          "name": "name",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "memberIds",
+          "type": "int64",
+          "label": "repeated"
+        }
+      ]
+    },
+    "s2s.GetServerNameReq": {
+      "pid": 1185953037,
+      "fields": []
+    },
+    "s2s.GetServerNameResp": {
+      "pid": 3093172405,
+      "fields": [
+        {
+          "number": 1,
+          "name": "serverName",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.JoinChatRoomReq": {
+      "pid": 3019867752,
+      "fields": [
+        {
+          "number": 1,
+          "name": "room",
+          "type": "message",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.LeaveChatRoomReq": {
+      "pid": 3925599659,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "memberId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.NotifyJoinChatRoomReq": {
+      "pid": 1007625623,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "roomType",
+          "type": "int32",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.NotifyLeaveChatRoomReq": {
+      "pid": 3571377418,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.PlayerOfflineNtf": {
+      "pid": 615464321,
+      "fields": []
+    },
+    "s2s.PlayerOnlineNtf": {
+      "pid": 1387587821,
+      "fields": []
+    },
+    "s2s.ReloadGDConfReq": {
+      "pid": 3889461167,
+      "fields": [
+        {
+          "number": 1,
+          "name": "version",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "all",
+          "type": "bool",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "tables",
+          "type": "string",
+          "label": "repeated"
+        }
+      ]
+    },
+    "s2s.ReloadGDConfResp": {
+      "pid": 3195867583,
+      "fields": [
+        {
+          "number": 1,
+          "name": "success",
+          "type": "bool",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "err",
+          "type": "string",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "version",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.SendChatMsgReq": {
+      "pid": 3952666382,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "senderId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 3,
+          "name": "content",
+          "type": "string",
+          "label": "singular"
+        }
+      ]
+    }
+  }
+}

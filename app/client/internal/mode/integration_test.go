@@ -27,6 +27,7 @@ import (
 
 	"github.com/godyy/ggs/app/client/internal/mode/internal/session"
 	"github.com/godyy/ggs/app/client/internal/mode/internal/utils"
+	"github.com/godyy/ggs/internal/base/consts"
 	playerpkg "github.com/godyy/ggs/internal/infra/actor/model/player"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
 	mongomodels "github.com/godyy/ggs/internal/infra/mongo/models"
@@ -151,7 +152,7 @@ func TestGoldenPath(t *testing.T) {
 	}
 	t.Cleanup(sess.Close)
 
-	loginResp, err := sess.SendReq(&pbc2s.LoginReq{Token: agentToken})
+	loginResp, err := sess.SendReq(&pbc2s.LoginReq{Token: agentToken, ProtocolVersion: consts.ProtocolVersion})
 	if err != nil {
 		t.Fatalf("send login req failed: %v", err)
 	}
