@@ -3,15 +3,15 @@ package app
 import (
 	"github.com/godyy/gactor"
 	"github.com/godyy/ggs/internal/base/consts"
-	"github.com/godyy/ggs/internal/base/nodeutil"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/service"
+	"github.com/godyy/ggs/internal/utils"
 	"github.com/godyy/ggskit/infra/cluster"
 	pkgerrors "github.com/pkg/errors"
 )
 
 func (a *appImpl) startActor() error {
-	selfNodeId := cluster.MakeNodeID(consts.NodePlatform, nodeutil.MakeServerNodeName(Env().ServerID()))
+	selfNodeId := cluster.MakeNodeID(consts.NodePlatform, utils.MakeServerNodeName(Env().ServerID()))
 
 	// 创建注册表.
 	var err error

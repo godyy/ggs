@@ -1,4 +1,4 @@
-package nodeutil
+package utils
 
 import (
 	"errors"

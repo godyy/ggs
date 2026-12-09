@@ -6,10 +6,10 @@ import (
 	"github.com/godyy/ggs/app/agent/internal/base/log"
 	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/base/logger"
-	"github.com/godyy/ggs/internal/base/nodeutil"
 	"github.com/godyy/ggs/internal/infra/actor"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
 	"github.com/godyy/ggs/internal/infra/actor/service"
+	"github.com/godyy/ggs/internal/utils"
 	"github.com/godyy/ggskit/infra/cluster"
 	pkgerrors "github.com/pkg/errors"
 )
@@ -26,7 +26,7 @@ func (a *appImpl) startActor() error {
 
 	// 创建 actor 客户端.
 	a.actorClient = service.NewClient(&service.ClientConfig{
-		NodeId:  cluster.MakeNodeID(consts.NodeAgent, nodeutil.MakeServerNodeName(Env().ServerID())),
+		NodeId:  cluster.MakeNodeID(consts.NodeAgent, utils.MakeServerNodeName(Env().ServerID())),
 		Handler: a,
 	})
 

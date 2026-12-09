@@ -48,7 +48,7 @@ app/
 ├── world/           # 全局单例服务（跨服业务，如世界聊天）
 └── client/          # 本地客户端 / 机器人
 internal/
-├── base/            # 项目常量、生命周期、logger、packet、nodeutil
+├── base/            # 项目常量、生命周期、logger、packet
 ├── infra/
 │   ├── actor/       # 项目 Actor 基座：泛型基类、语法糖、CtxK/CbCtx、持久化、migration
 │   ├── actors/      # 项目 Actor 类别、Define、模型

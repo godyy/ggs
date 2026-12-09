@@ -11,10 +11,10 @@ import (
 	"github.com/godyy/ggs/app/platform/internal/infra/repo"
 	"github.com/godyy/ggs/app/platform/internal/models/httpproto"
 	"github.com/godyy/ggs/internal/base/consts"
-	"github.com/godyy/ggs/internal/base/nodeutil"
 	"github.com/godyy/ggs/internal/infra/actor"
 	pbs2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2s"
 	mongomodels "github.com/godyy/ggs/internal/infra/mongo/models"
+	"github.com/godyy/ggs/internal/utils"
 	"github.com/godyy/ggs/internal/utils/ginutils"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/pkg/errors"
@@ -44,7 +44,7 @@ func (s *serverHandler) setupRoutes(root *gin.RouterGroup, version string) {
 }
 
 func (s *serverHandler) handleServerCreate(c *gin.Context, req *httpproto.ServerCreateReq) error {
-	nodeId := cluster.MakeNodeID(consts.NodeGame, nodeutil.MakeServerNodeName(req.ID))
+	nodeId := cluster.MakeNodeID(consts.NodeGame, utils.MakeServerNodeName(req.ID))
 
 	// 创建服务器.
 	server := &mongomodels.Server{

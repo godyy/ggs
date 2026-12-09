@@ -74,7 +74,7 @@ app/<service>/internal
 旧的共享 `app/internal` 已迁移到根级 `internal/`。根级 `internal/` 是项目共享层，不是通用基础设施层。
 
 - `internal/base`
-  - 项目常量（含登录锁前缀 `LoginLockKeyPrefix`、token 防重放 key 前缀 `TokenJtiKeyPrefix`、聊天防刷常量 `ChatMsgMaxLen` / `ChatMinInterval` 等）、生命周期钩子注册表（泛化 `Hook`）、logger 初始化（业务层 / 底层框架分层等级）、packet helper、nodeutil。
+  - 项目常量（含登录锁前缀 `LoginLockKeyPrefix`、token 防重放 key 前缀 `TokenJtiKeyPrefix`、聊天防刷常量 `ChatMsgMaxLen` / `ChatMinInterval` 等）、生命周期钩子注册表（泛化 `Hook`）、logger 初始化（业务层 / 底层框架分层等级）、packet helper。
 
 - `internal/infra/actors`
   - 项目 Actor 类别、Define、模型、持久化接入。
@@ -106,7 +106,7 @@ app/<service>/internal
   - actor 协议专属工具（`gen_pidlock` / `gen_register`）仍在 `internal/infra/actor/protocol/tools`，不要混放。
 
 - `internal/utils`
-  - 项目共享工具，例如 Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）、登录锁 key 拼装（`utils.LoginLockKey`）、令牌桶限流器（`utils/ratelimit`，`Limiter` + `IPManger`，无新依赖，供 HTTP 限流 / agent 消息频率限制复用）。
+  - 项目共享工具，例如节点构造（`utils.MakeServerNodeName` / `utils.NewServerNode` / `utils.NewWorkerNode`）、Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）、登录锁 key 拼装（`utils.LoginLockKey`）、令牌桶限流器（`utils/ratelimit`，`Limiter` + `IPManger`，无新依赖，供 HTTP 限流 / agent 消息频率限制复用）。
 
 ### 2.3 `ggskit` 边界
 
@@ -148,7 +148,7 @@ NodeID   = category/nodeName
 - 服务器节点(fixed 类别`game` / `agent` / `login` / `world` 等)的 `NodeName` 必须且只能由 `ServerId` 推导。
 - worker 节点(`game-worker`)的 `NodeName` 为 `workerID`，其 `ServerId` 承载所属物理服(hostId)。
 - 不要重新引入手工配置服务器节点的 `NodeName`。
-- 节点构造优先使用 `internal/base/nodeutil`：
+- 节点构造优先使用 `internal/utils`（`utils/node.go`）：
   - `MakeServerNodeName(serverId)`
   - `NewServerNode(category, serverId, addr)`
   - `NewWorkerNode(workerID, hostID, addr)`
@@ -329,7 +329,7 @@ make protos
 优先只改：
 
 ```text
-internal/base/nodeutil
+internal/utils/node.go
 ```
 
 这是高风险区域：服务器节点必须保持 `ServerId -> NodeName -> NodeID` 约定，worker 节点保持 `workerID -> NodeName`、`hostId -> ServerId`。
@@ -658,7 +658,7 @@ make bench-verify          # 校验结果是否满足阈值, 并与基线做回�
 
 以下区域不要轻易修改：
 
-- `internal/base/nodeutil`
+- `internal/utils/node.go`
 - `internal/infra/actors`
 - `app/game/internal/app/actor.go`
 - `app/game/internal/app/cluster.go`

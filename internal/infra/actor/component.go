@@ -8,9 +8,9 @@ import (
 	"github.com/godyy/gactor"
 	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/base/logger"
-	"github.com/godyy/ggs/internal/base/nodeutil"
 	"github.com/godyy/ggs/internal/infra/actor/protocol/registry/c2s"
 	"github.com/godyy/ggs/internal/infra/actor/protocol/registry/s2s"
+	"github.com/godyy/ggs/internal/utils"
 	"github.com/godyy/ggskit/infra/actor"
 	"github.com/godyy/ggskit/infra/cluster"
 	"go.uber.org/zap"
@@ -93,12 +93,12 @@ func getNodeGroup(node *cluster.Node) (string, bool) {
 func getActorFixedNode(uid gactor.ActorUID) (string, bool) {
 	switch Category(uid.Category) {
 	case CategoryServer:
-		return cluster.MakeNodeID(consts.NodeGame, nodeutil.MakeServerNodeName(uid.ID)), true
+		return cluster.MakeNodeID(consts.NodeGame, utils.MakeServerNodeName(uid.ID)), true
 	case CategoryChatMgr:
-		return cluster.MakeNodeID(consts.NodeGame, nodeutil.MakeServerNodeName(uid.ID)), true
+		return cluster.MakeNodeID(consts.NodeGame, utils.MakeServerNodeName(uid.ID)), true
 	case CategoryWorldChatMgr:
 		// 世界聊天管理为全局单例, 固定运行在 world 节点; 节点名由 Actor ID 推导.
-		return cluster.MakeNodeID(consts.NodeWorld, nodeutil.MakeServerNodeName(uid.ID)), true
+		return cluster.MakeNodeID(consts.NodeWorld, utils.MakeServerNodeName(uid.ID)), true
 	default:
 		return "", false
 	}

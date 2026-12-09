@@ -7,7 +7,7 @@ import (
 
 	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/base/logger"
-	"github.com/godyy/ggs/internal/base/nodeutil"
+	ggsutils "github.com/godyy/ggs/internal/utils"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/utils"
 )
@@ -78,5 +78,5 @@ func (a *appImpl) OnNodesSync(nodes []*cluster.Node) {
 }
 
 func selfNode(addr string) *cluster.Node {
-	return nodeutil.NewServerNode(consts.NodePlatform, Env().ServerID(), addr)
+	return ggsutils.NewServerNode(consts.NodePlatform, Env().ServerID(), addr)
 }

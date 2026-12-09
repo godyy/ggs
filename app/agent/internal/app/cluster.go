@@ -7,7 +7,7 @@ import (
 
 	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/base/logger"
-	"github.com/godyy/ggs/internal/base/nodeutil"
+	ggsutils "github.com/godyy/ggs/internal/utils"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/utils"
 )
@@ -22,7 +22,7 @@ func (a *appImpl) startCluster() error {
 	if port == 0 {
 		return errors.New("cluster port not specified")
 	}
-	node := nodeutil.NewServerNode(consts.NodeAgent, Env().ServerID(), fmt.Sprintf("%s:%d", ip, port))
+	node := ggsutils.NewServerNode(consts.NodeAgent, Env().ServerID(), fmt.Sprintf("%s:%d", ip, port))
 
 	// 注入 S2S 握手协议版本, 与 C2S 共用同一版本常量, 避免双源漂移.
 	a.config.Cluster.Core.Handshake.Version = uint32(consts.ProtocolVersion)
