@@ -184,6 +184,11 @@ func MongoClient() *mongo.Client {
 	return appInst.mongoClient
 }
 
+// RedisClient 返回 redis 客户端.
+func RedisClient() redis.Client {
+	return appInst.redisClient
+}
+
 // ServerMap 返回 逻辑服->物理服 映射解析器.
 func ServerMap() *servermap.ServerMap {
 	return appInst.serverMap

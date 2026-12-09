@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/godyy/gactor"
@@ -15,6 +14,7 @@ import (
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
 	pbcommon "github.com/godyy/ggs/internal/infra/actor/protocol/pb/common"
 	"github.com/godyy/ggs/internal/models"
+	"github.com/godyy/ggs/internal/utils"
 	authjwt "github.com/godyy/ggskit/base/auth/jwt"
 	codecc2s "github.com/godyy/ggskit/base/codec/c2s"
 	"github.com/godyy/ggskit/base/db/redis"
@@ -34,7 +34,7 @@ var loginLockOpts = &redis.DLockOpts{
 
 // getLoginLock 获取登录锁.
 func getLoginLock(uid string) *redis.DLock {
-	return redis.NewDLock(app.RedisClient(), fmt.Sprintf("agent_login_lock:%s", uid), "", loginLockOpts)
+	return redis.NewDLock(app.RedisClient(), utils.LoginLockKey(uid), "", loginLockOpts)
 }
 
 // handleLoginReq 处理登录请求.

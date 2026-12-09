@@ -244,6 +244,7 @@ NodeID   = category/nodeName
 - 玩家数据按逻辑服归属存储(`game_<逻辑服ID>`)，与物理服解耦；搬迁只改归属并迁移 worker，不搬数据。
 - 映射权威来源为 Mongo(`platform.servers.hostId`)，`hostId` 未设置时按恒等映射回退(`hostId = id`)；Redis 仅存版本号(`servermap:version`)驱动进程内缓存失效，不要在本仓库另建映射缓存。
 - 合服(host 级)搬迁 = `platform` `/server/migrate-host` 批量改归属 + 复用 gactor 整机迁移，把源物理服 worker 上全部玩家迁到目标物理服 worker。
+- 玩家**转服**(改逻辑服归属) = `platform` `/character/transfer`（仅离线）：玩家数据跨库复制(`game_<源>` → `game_<目标>`，按 `_id` upsert) + `ServerStore` 归属转移 + `Character.ServerID` 条件更新；转服全程持 per-UID 登录锁（与登录握手 / 签发 token 互斥，见 §5.14）。在线跨服迁移(热迁移中改 serverID)受 gactor 能力限制, 明确不做(见 §5.14)。
 - agent 无 Mongo，物理服经登录 token 的 `HostId` 下发；`HostId <= 0` 时回退 `serverId`。
 - worker 迁移管理接口(`/admin/migration/*`)仅 worker 角色暴露；跨物理服迁移经 `targetHostId` 声明目标物理服，与目标节点物理服(`node.ServerId`)不一致时拒绝。
 
@@ -253,14 +254,16 @@ NodeID   = category/nodeName
 
 ### 4.1 角色登录链路
 
-1. 客户端调用 `login` HTTP API 获取登录 token。
+1. 客户端调用 `login` HTTP API 获取登录 token。（`login` 签发 token 前会获取 per-UID 登录锁 `utils.LoginLockKey`，与 `agent` 握手 / 转服互斥，避免签发基于陈旧归属的 token。）
 2. 客户端连接 `agent`，发送 `LoginReq`。
-3. `agent` 校验 token，并获取分布式登录锁。
+3. `agent` 校验 token，并获取同一把 per-UID 分布式登录锁。
 4. `agent` 查询 actor registry，获取玩家 Actor 位置。
 5. 若位置缺失或失效，`agent` 基于登录 token 的 `hostId`(物理服) + `playerId` 选择归属物理服的 Player worker。
 6. `agent` 更新玩家 Actor 位置到 registry。
 7. `agent` 连接玩家 Actor，转发登录 / 玩法流量。
 8. `game` 初始化玩家状态并返回响应。
+
+> 登录锁统一由 `internal/utils.LoginLockKey(uid)` 拼装（前缀 `agent_login_lock:` 定义在 `internal/base/consts.LoginLockKeyPrefix`），`agent` / `login` / `platform` 三方共用，禁止各自拼接；离线转服复用该锁（见 §5.14）。
 
 ### 4.2 平台创建服务器链路
 
@@ -345,6 +348,7 @@ internal/base/nodeutil
 - 共享载荷定义：`internal/models`
 - 载荷含 `ServerID`(逻辑服) 与 `HostId`(物理服，由登录服务按 `servermap` 解析写入)。
 - token 生成 / 校验使用：各服务 handler 或 hook
+- `login` 签发 token 前须先获取 per-UID 登录锁（`utils.LoginLockKey`），与 `agent` 握手 / 离线转服互斥；否则转服期间可能读到旧 `ServerID` 并签发指向旧物理服的 token（见 §5.14）。
 - 修改时保持 `agent` 预期的 token 结构兼容（`HostId <= 0` 时 `agent` 回退 `serverId`）。
 
 ### 5.8 修改导表配置（gdconf）
@@ -418,6 +422,29 @@ make gen_gdconf ver=<版本>
 - 数据落库：world 私有库（`consts.WorldDBName`），与 `game_<逻辑服ID>` 解耦。
 
 跨服扇出没有集群级节点枚举 API，统一走「参与服主动注册清单」（见 §4.3）。
+
+### 5.14 玩家转服（离线）
+
+转服 = 改变玩家的**逻辑服归属**（`serverID`），与合服搬迁（物理服维度、不搬数据，见 §5.12）不同。
+
+- 接口：`platform` `POST /character/transfer`（`{character_id, from_server_id, to_server_id}`）。
+- 编排：`app/platform/internal/handlers/character_transfer.go`（步骤：参数校验 → 读取角色 → 幂等判断 → 归属校验 → 获取登录锁 → 在线校验 → 跨库复制 → 归属转移 → 角色归属条件更新）；路由与 handler 在 `app/platform/internal/handlers/character.go`。
+- 请求 / 响应模型：`app/platform/internal/models/httpproto/character.go`。
+- **并发保护（关键）**：转服复用 agent 登录握手 / login 签发 token 的**同一把 per-UID 登录锁**（`internal/utils.LoginLockKey`，key 前缀 `internal/base/consts.LoginLockKeyPrefix` = `agent_login_lock:`），`platform` 经 `character.AccountID → Account.UID` 解析锁 key。转服持有该锁期间，玩家无法完成登录握手、也无法签发基于旧归属的 token；**持锁后再校验离线**，覆盖「读取角色 ~ 加锁」之间玩家上线的窗口（见 §4.1）。`platform` 经 `app.RedisClient()` 暴露 Redis；`login` 侧 `handleCharacterLogin` 同锁（见 §5.7）。
+- 跨库复制：`app/platform/internal/infra/repo/player.go`（[`game_<源>`](file:///Users/godyy/work/go/godyy/ggs/app/platform/internal/infra/repo/player.go) → `game_<目标>`，读源文档原样按 `_id` upsert，幂等）。
+- 库名拼装：`internal/infra/actor/model/db.go` 的 `GameDBName(serverID)`（避免硬编码 `game_%d`）。
+- 账号反查：`internal/infra/mongo/repo/account.go` 的 `GetAccountByID`（解析登录锁 key 所需 UID）。
+- 角色归属 repo：`internal/infra/mongo/repo/character.go` 的 `UpdateCharacterServerID`（条件更新，仅当当前归属为 `fromServerID` 时改，返回是否更新，用于并发 / 幂等判断）。
+- 稳定归属：`ServerStore`（`ggskit`），`platform` 经 `app.ActorServerStore()` 暴露。
+- 在线判定：以 `Registry` 的运行时位置判断角色是否在线（存在有效位置即拒绝转服），**持锁后校验**；不做强制删位置（`UnregisterActor` 需 NodeId+LeaseId 匹配，`platform` 无租约）。
+- 单测：`app/platform/internal/handlers/character_transfer_test.go`（注入 fakes，覆盖参数校验 / 归属不符 / 在线拒绝 / 加锁失败 / 成功步骤顺序与持锁释放 / 幂等不取锁 / 复制失败 / 并发更新失败）。
+- 集成测试（`//go:build integration`）：`app/client/internal/mode/character_transfer_test.go`（离线转服 E2E：源库落盘 → 转服 → 跨库复制 + 归属转移 + 幂等重放；在线拒绝转服；per-UID 登录锁在 login / platform 间互斥）。
+
+约束：
+
+- 仅支持**离线转服**；在线跨服迁移（热迁移中修改 `serverID`）明确不做（受 gactor 能力限制，`ServiceMigrationPlanner` 只能按 Actor 选目标节点、无法指定目标逻辑服）。
+- 转服流程幂等：重复执行时，若角色已归属目标逻辑服，仅校正稳定归属后返回。
+- 转服必须与登录互斥：转服 / 登录握手 / 签发 token 三者共用 per-UID 登录锁（`utils.LoginLockKey`），锁 key 禁止在各服务重复拼装；转服持锁期间跨库复制可能超过锁过期时间，需后台续租（`redisLoginLock`）。
 
 ---
 

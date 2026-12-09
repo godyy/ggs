@@ -35,6 +35,16 @@ func (r *Account) GetAccountByUID(ctx context.Context, uid string) (*models.Acco
 	return &account, nil
 }
 
+// GetAccountByID 根据账号自增ID获取账号.
+func (r *Account) GetAccountByID(ctx context.Context, id int64) (*models.Account, error) {
+	var account models.Account
+	err := r.col.FindOne(ctx, bson.M{"id": id}).Decode(&account)
+	if err != nil {
+		return nil, err
+	}
+	return &account, nil
+}
+
 // CreateOrGetAccount 创建或获取账号：通过uid查找，若不存在则插入，存在则直接返回
 func (r *Account) CreateOrGetAccount(ctx context.Context, account *models.Account) (*models.Account, error) {
 	var result models.Account

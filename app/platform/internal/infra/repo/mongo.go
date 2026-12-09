@@ -11,6 +11,7 @@ var (
 	Character   *mongorepo.Character
 	IDGenerator *mongorepo.IDGenerator
 	Server      *mongorepo.Server
+	Player      *PlayerData
 )
 
 func initMongo(cli *mongo.Client) {
@@ -19,4 +20,5 @@ func initMongo(cli *mongo.Client) {
 	Character = mongorepo.NewCharacter(platDB)
 	IDGenerator = mongorepo.NewIDGenerator(platDB)
 	Server = mongorepo.NewServer(platDB)
+	Player = NewPlayerData(cli)
 }

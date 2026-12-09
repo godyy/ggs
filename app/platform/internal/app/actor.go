@@ -98,6 +98,11 @@ func ActorRegistry() gactor.ActorRegistry {
 	return appInst.actorRegistry
 }
 
+// ActorServerStore 获取 Actor 归属存储.
+func ActorServerStore() *actor.ServerStore {
+	return appInst.actorServerStore
+}
+
 // ActorService 获取 Actor 服务.
 func ActorService() *actor.Service {
 	return appInst.actorService

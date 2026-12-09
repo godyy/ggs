@@ -15,7 +15,7 @@
 | `app/agent` | 网关 | 校验登录 token，选择 game 节点，将客户端请求转发到玩家 Actor；通过 `ggskit/infra/cluster` 参与集群 |
 | `app/game` | 运行时 | 承载游戏核心业务 Actor（`Server` / `Player`），将项目 Actor 定义装配到 `ggskit/infra/actor.Service` |
 | `app/login` | HTTP | 角色列表 / 创建 / 登录与登录 token 签发；使用 Redis / Mongo / actor registry / `ServerStore`，但不加入集群 |
-| `app/platform` | HTTP | 平台业务，实现创建服务元数据并预注册固定 `Server` Actor，提供逻辑服归属写入（`/server/set-host`）与物理服合服搬迁（`/server/migrate-host`），以及 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`） |
+| `app/platform` | HTTP | 平台业务，实现创建服务元数据并预注册固定 `Server` Actor，提供逻辑服归属写入（`/server/set-host`）、物理服合服搬迁（`/server/migrate-host`）与玩家离线转服（`/character/transfer`），以及 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`） |
 | `app/world` | 全局单例 | 承载跨服全局业务：中心化 `WorldChatMgr` Actor（类别 `world_chat_mgr`）实现世界频道发送 / 广播 / 历史，数据落 world 私有库（`world`），经固定节点路由参与集群 |
 | `app/client` | CLI | 本地客户端 / 机器人工具，支持多级自动补全与 protobuf JSON 输入；`client` 模式内置 `burst` 连续发送压测命令，`robot` 模式提供机器人池压测与基准报告 |
 
@@ -60,7 +60,7 @@ internal/
 ├── gdconf/          # 导表生成配置（MongoDB 数据源）
 ├── protocol/        # .proto 源、生成代码、注册表、工具
 ├── tools/           # 跨切面生成 / 校验工具（gen_errcode / gen_gdconf / benchcheck 等）
-└── utils/           # 共享工具（Gin / HTTP helper、gdconf 版本库名拼装）
+└── utils/           # 共享工具（Gin / HTTP helper、登录锁 key 拼装、gdconf 版本库名拼装）
 ```
 
 ---
@@ -76,6 +76,7 @@ internal/
 - **可观测性**：Actor 日志按 **traceId 调用链**串联（`base/trace` 生成 128 位 TraceID，随 S2S 负载头在 Actor/节点间透传，异步回调还原、定时器新建 traceId），并按作用域注入 `serverId`（与区服 1:1 的 `game` fixed 节点 / `agent` 走进程级全局字段，可跨区服的 `game` worker 由实现了 `ServerIDCarrier` 的 Actor 在日志级注入），日志等级按业务层 / 底层框架分层（`logger.Get()` 与 `logger.GetFramework()` 各自独立）；并暴露 Prometheus 指标（`/metrics`：Actor/定时器数量、信箱积压（越过水位线 / 满 / 优先信箱阻塞 / 长度）、RPC/Cast 事件、迁移事件、panic 事件、请求量与处理延迟、`mongobd` 后台队列深度），超阈值（`[Actor] SlowRequestThreshold`）的慢请求记 `slow actor request` 慢日志。业务 handler 的 panic 由 `internal/infra/actor/handler` 在 dispatch 层统一 `recover`：向请求方回复 `ECInternalError`、记录带堆栈与 `trace_id` 的日志并上报 panic 事件（配套 `ActorPanic` 告警与看板）。
 - **启动/停机编排**：`ggskit/infra/app` 以有序 `Task` 列表编排流程——启动 **fail-fast**（任一步骤出错即中断），停机 **best-effort**（出错仅通告不中断）；各服务在接线处显式声明流程，模块级前后置钩子经 `internal/base/lifecycle` 注册。
 - **配置热加载**：`gdconf` 配置以 MongoDB database 为版本单位，版本库名由 `gdconfutils.DBName(version)` 拼装为 `gdconf_<版本>`（前缀见 `consts.GdConfDBPrefix`），对外只暴露 `version`；`platform` `/server/reload-gdconf` 扇出各 `Server` Actor，经 S2S `ReloadGDConfReq` 按目标版本热加载，更新与回滚统一，`/gdconf/versions` 直连 Mongo 返回可用版本列表。
+- **离线转服**：`platform` `/character/transfer` 改变玩家逻辑服归属（`serverID`）——玩家数据跨库复制（`game_<源>` → `game_<目标>`，按 `_id` upsert）+ `ServerStore` 归属转移 + `Character.ServerID` 条件更新，幂等且仅允许离线角色。**转服与登录互斥**：转服复用 agent 登录握手 / login 签发 token 的同一把 per-UID 登录锁（`internal/utils.LoginLockKey`），并在持锁后再校验离线，避免转服期间玩家并发上线导致「在线玩家在旧服 / 归属已新服」的数据错位。
 
 ---
 

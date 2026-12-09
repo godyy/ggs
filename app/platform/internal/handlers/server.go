@@ -92,6 +92,7 @@ func (s *serverHandler) handleServerMigrateHost(c *gin.Context, req *httpproto.S
 	return nil
 }
 
+// handleServerReloadGDConf 热加载 gdconf.
 func (s *serverHandler) handleServerReloadGDConf(c *gin.Context, req *httpproto.ServerReloadGDConfReq, resp *httpproto.ServerReloadGDConfResp) error {
 	serverIds := req.ServerIds
 

@@ -24,3 +24,11 @@ const (
 
 // GdConfDBPrefix gdconf 版本数据库前缀, 版本库命名为 gdconf_<版本>.
 const GdConfDBPrefix = "gdconf_"
+
+// 登录锁相关常量.
+const (
+	// LoginLockKeyPrefix 登录锁 key 前缀.
+	// agent 登录握手 / login 签发 token / platform 离线转服 共用同一把 per-UID 锁, 三者互斥.
+	// key 组装见 internal/utils.LoginLockKey.
+	LoginLockKeyPrefix = "agent_login_lock:"
+)

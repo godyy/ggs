@@ -20,6 +20,7 @@ import (
 	"github.com/godyy/ggs/internal/infra/actor"
 	mongomodels "github.com/godyy/ggs/internal/infra/mongo/models"
 	"github.com/godyy/ggs/internal/models"
+	"github.com/godyy/ggs/internal/utils"
 	cginutils "github.com/godyy/ggs/internal/utils/ginutils"
 	authjwt "github.com/godyy/ggskit/base/auth/jwt"
 	"github.com/godyy/ggskit/base/db/redis"
@@ -124,6 +125,21 @@ func (h *characterHandler) handleCharacterCreate(c *gin.Context, req *httpproto.
 func (h *characterHandler) handleCharacterLogin(c *gin.Context, req *httpproto.CharacterLoginReq, resp *httpproto.CharacterLoginResp) error {
 	account := ginutils.GetAccountInfo(c)
 
+	// 分布式加锁: 与 agent 登录握手 / platform 离线转服共用同一把 per-UID 锁.
+	// 避免转服期间签发基于旧归属(ServerID/HostId)的 token.
+	lock, err := h.lockLogin(account.User.UID)
+	if err != nil {
+		logger.Get().Errorf("handler [CharacterLogin], lock failed, %v", err)
+		return errs.ErrCodeInternalError
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), consts.DefaultTimeout)
+		defer cancel()
+		if err := lock.Unlock(ctx); err != nil {
+			logger.Get().Errorf("handler [CharacterLogin], unlock failed, %v", err)
+		}
+	}()
+
 	// 获取角色
 	character, err := h.getCharacter(req.CharacterID)
 	if err != nil {
@@ -187,6 +203,23 @@ func (h *characterHandler) checkServerAvailable(serverID int64) error {
 	// todo
 	_ = server
 	return nil
+}
+
+// lockLogin 分布式锁定账号登录.
+// 与 agent 登录握手 / platform 离线转服共用同一把 per-UID 锁(utils.LoginLockKey).
+func (h *characterHandler) lockLogin(uid string) (*redis.DLock, error) {
+	lock := redis.NewDLock(app.RedisClient(), utils.LoginLockKey(uid), "", &redis.DLockOpts{
+		Expiry:     10 * time.Second,
+		RetryDelay: 500 * time.Millisecond,
+	})
+
+	ctx, cancel := ctxutils.WithTimeout(context.Background(), consts.DefaultTimeout)
+	defer cancel()
+	if err := lock.Lock(ctx); err != nil {
+		return nil, err
+	}
+
+	return lock, nil
 }
 
 // lockAccountCharacters 分布式锁定账号下的角色.

@@ -71,3 +71,16 @@ func (c *Character) GetCharacterCountByAccounIDServerID(ctx context.Context, acc
 
 	return count, nil
 }
+
+// UpdateCharacterServerID 条件更新角色归属逻辑服, 仅当当前归属为 fromServerID 时更新为 toServerID.
+// 返回是否发生更新, 用于离线转服的并发/幂等判断.
+func (c *Character) UpdateCharacterServerID(ctx context.Context, characterID, fromServerID, toServerID int64) (bool, error) {
+	res, err := c.col.UpdateOne(ctx,
+		bson.M{"id": characterID, "server_id": fromServerID},
+		bson.M{"$set": bson.M{"server_id": toServerID}},
+	)
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount > 0, nil
+}
