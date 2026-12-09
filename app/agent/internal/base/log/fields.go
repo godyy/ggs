@@ -19,6 +19,10 @@ func FldServerId(serverId int64) zap.Field {
 	return zap.Int64("serverId", serverId)
 }
 
+func FldHostId(hostId int64) zap.Field {
+	return zap.Int64("hostId", hostId)
+}
+
 func FldRemoteAddr(addr net.Addr) zap.Field {
 	return zap.Any("remoteAddr", addr)
 }

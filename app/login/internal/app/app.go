@@ -7,6 +7,7 @@ import (
 	"github.com/godyy/ggs/app/login/internal/infra/repo"
 	applifecycle "github.com/godyy/ggs/internal/base/lifecycle"
 	"github.com/godyy/ggs/internal/base/logger"
+	"github.com/godyy/ggs/internal/infra/servermap"
 	"github.com/godyy/ggskit/base/db/mongo"
 	"github.com/godyy/ggskit/base/db/redis"
 	"github.com/godyy/ggskit/base/env"
@@ -17,9 +18,10 @@ import (
 )
 
 var (
-	cfg         *config.Config // 配置
-	redisClient redis.Client   // redis 客户端
-	mongoClient *mongo.Client  // mongo 客户端
+	cfg         *config.Config       // 配置
+	redisClient redis.Client         // redis 客户端
+	mongoClient *mongo.Client        // mongo 客户端
+	serverMap   *servermap.ServerMap // 逻辑服->物理服 映射解析器
 
 	appOrch *app.App // 启动/停机编排器.
 )
@@ -55,6 +57,7 @@ func Start() error {
 		app.Task{Name: "redis", Run: startRedis},
 		app.Task{Name: "mongo", Run: startMongo},
 		app.Task{Name: "repo", Run: initRepo},
+		app.Task{Name: "server-map", Run: startServerMap},
 		app.Task{Name: "actor", Run: startActor},
 		app.Task{Name: "http", Run: startHttp},
 	)
@@ -98,6 +101,16 @@ func initRepo() error {
 	return nil
 }
 
+// startServerMap 构造 逻辑服->物理服 映射解析器.
+func startServerMap() error {
+	m, err := servermap.NewServerMap(repo.Server, servermap.NewRedisVersionStore(redisClient))
+	if err != nil {
+		return pkgerrors.WithMessage(err, "new server map")
+	}
+	serverMap = m
+	return nil
+}
+
 // closeMongo 关闭 mongo 客户端.
 func closeMongo() error {
 	if mongoClient == nil {
@@ -133,4 +146,9 @@ func Env() env.Env {
 // RedisClient 返回 redis 客户端.
 func RedisClient() redis.Client {
 	return redisClient
+}
+
+// ServerMap 返回 逻辑服->物理服 映射解析器.
+func ServerMap() *servermap.ServerMap {
+	return serverMap
 }

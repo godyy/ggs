@@ -5,6 +5,20 @@ type ServerCreateReq struct {
 	Name string `json:"name"` // 服务器名称
 }
 
+type ServerSetHostReq struct {
+	ID     int64 `json:"id"`      // 逻辑服ID
+	HostId int64 `json:"host_id"` // 物理服ID
+}
+
+type ServerMigrateHostReq struct {
+	FromHostId int64 `json:"from_host_id"` // 源物理服ID
+	ToHostId   int64 `json:"to_host_id"`   // 目标物理服ID
+}
+
+type ServerMigrateHostResp struct {
+	Affected int64 `json:"affected"` // 受影响(改归属)的逻辑服数量
+}
+
 type ServerReloadGDConfReq struct {
 	AllServers bool     `json:"all_servers"` // 是否重载所有服务器配置
 	ServerIds  []int64  `json:"server_ids"`  // 服务器ID列表

@@ -40,9 +40,9 @@ func getPlayerLocation(playerId int64) (gactor.ActorLocation, error) {
 	})
 }
 
-// pickReadyWorker 从全局 serving worker 池中选择节点。
-func pickReadyWorker(_ int64, playerID int64) (string, error) {
-	nodeIDs := app.NodeSelector().PickWorker(playerID, 10)
+// pickReadyWorker 从 hostID 物理服的 serving worker 池中选择节点。
+func pickReadyWorker(hostID int64, playerID int64) (string, error) {
+	nodeIDs := app.NodeSelector().PickWorker(hostID, playerID, 10)
 	for _, nodeID := range nodeIDs {
 		readiness, err := actor.GetWorkerReadiness(context.Background(), app.RedisClient(), nodeID)
 		if err == nil && readiness.State == actor.WorkerStateServing && readiness.NodeID == nodeID {

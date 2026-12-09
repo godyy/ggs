@@ -4,13 +4,14 @@ import (
 	"encoding/binary"
 
 	"github.com/godyy/ggs/internal/base/consts"
+	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggskit/infra/cluster"
 	"github.com/godyy/ggskit/infra/noderouter"
 )
 
 // NodeSelector Agent 专用的节点选择封装，内部组合通用的 router.Selector。
 // 负责：
-//   - 仅接收和维护全局共享的 Player worker 节点
+//   - 仅接收和维护 Player worker 节点, 并按所属物理服(ServerId)分组
 //   - 承接 Center 的增量/全量事件并更新路由
 //   - 提供面向业务的查询方法（如按 serverId 选 Game 节点）
 type NodeSelector struct {
@@ -23,7 +24,7 @@ func NewNodeSelector(base noderouter.Selector) *NodeSelector {
 	return &NodeSelector{base: base}
 }
 
-// SetNodes 接收节点列表并归入全局 worker 组，随后调用底层路由的 Set。
+// SetNodes 接收节点列表并按所属物理服归入 worker 分组，随后调用底层路由的 Set。
 // all=true 表示全量替换所有分组；否则仅替换传入分组。
 func (s *NodeSelector) SetNodes(nodes []*cluster.Node, all bool) {
 	groups := make(map[string][]string)
@@ -31,7 +32,8 @@ func (s *NodeSelector) SetNodes(nodes []*cluster.Node, all bool) {
 		if !acceptNode(n) {
 			continue
 		}
-		groups[consts.NodeGameWorker] = append(groups[consts.NodeGameWorker], n.GetNodeId())
+		group := actor.MakeWorkerNodeGroup(n.ServerId)
+		groups[group] = append(groups[group], n.GetNodeId())
 	}
 	s.base.Set(groups, all)
 }
@@ -45,11 +47,12 @@ func (s *NodeSelector) UpdateEvents(events []cluster.NodeEvent) {
 			continue
 		}
 		id := ev.Node.GetNodeId()
+		group := actor.MakeWorkerNodeGroup(ev.Node.ServerId)
 		switch ev.Type {
 		case cluster.NodeEventAdd:
-			updates[consts.NodeGameWorker] = append(updates[consts.NodeGameWorker], noderouter.UpdateOp{Type: noderouter.UpdateAdd, IDs: []string{id}})
+			updates[group] = append(updates[group], noderouter.UpdateOp{Type: noderouter.UpdateAdd, IDs: []string{id}})
 		case cluster.NodeEventDel:
-			updates[consts.NodeGameWorker] = append(updates[consts.NodeGameWorker], noderouter.UpdateOp{Type: noderouter.UpdateRemove, IDs: []string{id}})
+			updates[group] = append(updates[group], noderouter.UpdateOp{Type: noderouter.UpdateRemove, IDs: []string{id}})
 		}
 	}
 	if len(updates) > 0 {
@@ -57,13 +60,13 @@ func (s *NodeSelector) UpdateEvents(events []cluster.NodeEvent) {
 	}
 }
 
-// PickWorker 按 playerId 从全局 Player worker 组中选择前 n 个候选节点 ID；n<=1 返回单个候选。
-func (s *NodeSelector) PickWorker(playerId int64, n int) []string {
+// PickWorker 按 playerId 从 hostID 物理服的 Player worker 分组中选择前 n 个候选节点 ID；n<=1 返回单个候选。
+func (s *NodeSelector) PickWorker(hostID int64, playerId int64, n int) []string {
 	key := [8]byte{}
 	binary.NativeEndian.PutUint64(key[:], uint64(playerId))
-	return s.base.Pick(consts.NodeGameWorker, key[:], n)
+	return s.base.Pick(actor.MakeWorkerNodeGroup(hostID), key[:], n)
 }
 
 func acceptNode(node *cluster.Node) bool {
-	return node != nil && node.Category == consts.NodeGameWorker
+	return node != nil && node.Category == consts.NodeGameWorker && node.ServerId > 0
 }

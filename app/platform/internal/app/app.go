@@ -12,6 +12,7 @@ import (
 	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggs/internal/infra/actor"
 	mongomodels "github.com/godyy/ggs/internal/infra/mongo/models"
+	"github.com/godyy/ggs/internal/infra/servermap"
 	"github.com/godyy/ggskit/base/db/mongo"
 	"github.com/godyy/ggskit/base/db/redis"
 	"github.com/godyy/ggskit/base/flags"
@@ -34,6 +35,8 @@ type appImpl struct {
 	actorServerStore *actor.ServerStore
 
 	cluster *cluster.Service // cluster.
+
+	serverMap *servermap.ServerMap // 逻辑服->物理服 映射解析器.
 
 	httpServer *http.Server // http 服务
 }
@@ -81,6 +84,7 @@ func Start() error {
 		app.Task{Name: "mongo", Run: appInst.startMongo},
 		app.Task{Name: "mongo-indexes", Run: appInst.ensureMongoIndexes},
 		app.Task{Name: "repo", Run: appInst.initRepo},
+		app.Task{Name: "server-map", Run: appInst.startServerMap},
 		app.Task{Name: "actor", Run: appInst.startActor},
 		app.Task{Name: "cluster", Run: appInst.startCluster},
 		app.Task{Name: "http", Run: appInst.startHttp},
@@ -133,6 +137,16 @@ func (a *appImpl) initRepo() error {
 	return nil
 }
 
+// startServerMap 构造 逻辑服->物理服 映射解析器.
+func (a *appImpl) startServerMap() error {
+	m, err := servermap.NewServerMap(repo.Server, servermap.NewRedisVersionStore(a.redisClient))
+	if err != nil {
+		return pkgerrors.WithMessage(err, "new server map")
+	}
+	a.serverMap = m
+	return nil
+}
+
 // closeMongo 关闭 mongo 客户端.
 func (a *appImpl) closeMongo() error {
 	if a.mongoClient == nil {
@@ -168,4 +182,9 @@ func Env() *env.Env {
 // MongoClient 返回 mongo 客户端.
 func MongoClient() *mongo.Client {
 	return appInst.mongoClient
+}
+
+// ServerMap 返回 逻辑服->物理服 映射解析器.
+func ServerMap() *servermap.ServerMap {
+	return appInst.serverMap
 }

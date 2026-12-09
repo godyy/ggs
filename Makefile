@@ -129,11 +129,13 @@ run_game:
                 -env-role fixed
 
 run_game_worker: config_path := ./app/game/configs/dev.toml
+run_game_worker: server_id := 1
 run_game_worker: worker_id := w1
 run_game_worker: state := serving
 run_game_worker:
 	go run github.com/godyy/ggs/app/game \
 		-config-path "$(config_path)" \
+		-env-server-id "$(server_id)" \
 		-env-role worker \
 		-env-worker-id "$(worker_id)" \
 		-env-state "$(state)"

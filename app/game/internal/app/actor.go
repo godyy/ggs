@@ -93,7 +93,10 @@ func (a *appImpl) startActor() error {
 		PanicObserver:        panicObserver,
 		SlowRequestThreshold: a.config.Actor.SlowRequestThreshold,
 	})
-	a.actorRouter = actor.NewRouter(actor.RouterConfig{ServerStore: a.actorServerStore})
+	a.actorRouter = actor.NewRouter(actor.RouterConfig{
+		ServerStore: a.actorServerStore,
+		ServerHost:  a.serverMap,
+	})
 	a.actorRouter.SetNodes([]*cluster.Node{
 		selfNode(""),
 	}, true)

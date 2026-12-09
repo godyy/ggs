@@ -139,12 +139,26 @@ func (h *characterHandler) handleCharacterLogin(c *gin.Context, req *httpproto.C
 
 	// todo 其它检查
 
+	// 解析角色的物理服归属(逻辑服->物理服 映射), 供网关选点使用.
+	ctx, cancel := ctxutils.WithTimeout(context.Background(), consts.DefaultTimeout)
+	hostID, ok, err := app.ServerMap().ServerHost(ctx, character.ServerID)
+	cancel()
+	if err != nil {
+		logger.Get().Errorf("handler [CharacterLogin], resolve server host failed, %v", err)
+		return errs.ErrCodeInternalError
+	}
+	if !ok {
+		logger.Get().Errorf("handler [CharacterLogin], server host not mapped, serverID: %d", character.ServerID)
+		return errs.ErrCodeServerUnavailable
+	}
+
 	// 生成登录网关令牌
 	tokenInfo := &models.TokenInfo{
 		UID:         account.User.UID,
 		AccountID:   account.AccountID,
 		CharacterID: req.CharacterID,
 		ServerID:    character.ServerID,
+		HostId:      hostID,
 	}
 	token, err := h.genLoginAgentToken(tokenInfo)
 	if err != nil {

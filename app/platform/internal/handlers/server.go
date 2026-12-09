@@ -37,6 +37,8 @@ func (s *serverHandler) setupRoutes(root *gin.RouterGroup, version string) {
 	group := root.Group(s.groupPath())
 	{
 		group.POST("/create", ginutils.WrapHandlerJsonNone(s.handleServerCreate))
+		group.POST("/set-host", ginutils.WrapHandlerJsonNone(s.handleServerSetHost))
+		group.POST("/migrate-host", ginutils.WrapHandlerJsonJson(s.handleServerMigrateHost))
 		group.POST("/reload-gdconf", ginutils.WrapHandlerJsonJson(s.handleServerReloadGDConf))
 	}
 }
@@ -49,6 +51,7 @@ func (s *serverHandler) handleServerCreate(c *gin.Context, req *httpproto.Server
 		ID:     req.ID,
 		Name:   req.Name,
 		NodeId: nodeId,
+		HostId: req.ID, // 默认恒等映射(1:1), 合服时再调整物理服归属.
 	}
 	if err := repo.Server.CreateServer(context.Background(), server); err != nil {
 		return err
@@ -65,6 +68,27 @@ func (s *serverHandler) handleServerCreate(c *gin.Context, req *httpproto.Server
 	}); err != nil {
 		return err
 	}
+	return nil
+}
+
+// handleServerSetHost 设置逻辑服的物理服归属.
+func (s *serverHandler) handleServerSetHost(c *gin.Context, req *httpproto.ServerSetHostReq) error {
+	if err := app.ServerMap().SetServerHost(c, req.ID, req.HostId); err != nil {
+		return err
+	}
+	return nil
+}
+
+// handleServerMigrateHost 将源物理服上的全部逻辑服批量改归属到目标物理服(合服搬迁).
+func (s *serverHandler) handleServerMigrateHost(c *gin.Context, req *httpproto.ServerMigrateHostReq, resp *httpproto.ServerMigrateHostResp) error {
+	if req.FromHostId <= 0 || req.ToHostId <= 0 {
+		return errors.New("from_host_id and to_host_id must be greater than 0")
+	}
+	affected, err := app.ServerMap().MigrateHost(c, req.FromHostId, req.ToHostId)
+	if err != nil {
+		return pkgerrors.WithMessage(err, "migrate host")
+	}
+	resp.Affected = affected
 	return nil
 }
 

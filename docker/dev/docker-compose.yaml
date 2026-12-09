@@ -148,7 +148,7 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w1", "-env-state", "serving"]
+    command: ["-env-server-id", "${GGS_GAME_SERVER_ID:-1}", "-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w1", "-env-state", "serving"]
     ports:
       - "${GGS_GAME_WORKER_W1_MONITOR_PORT:-22089}:8888"
     volumes:
@@ -168,7 +168,7 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w2", "-env-state", "standby"]
+    command: ["-env-server-id", "${GGS_GAME_SERVER_ID:-1}", "-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w2", "-env-state", "standby"]
     ports:
       - "${GGS_GAME_WORKER_W2_MONITOR_PORT:-22090}:8888"
     volumes:
@@ -188,7 +188,7 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w3", "-env-state", "serving"]
+    command: ["-env-server-id", "${GGS_GAME_SERVER_ID:-1}", "-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w3", "-env-state", "serving"]
     ports:
       - "${GGS_GAME_WORKER_W3_MONITOR_PORT:-22091}:8888"
     volumes:
@@ -208,9 +208,50 @@ services:
         condition: service_healthy
       etcd:
         condition: service_healthy
-    command: ["-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w4", "-env-state", "standby"]
+    command: ["-env-server-id", "${GGS_GAME_SERVER_ID:-1}", "-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w4", "-env-state", "standby"]
     ports:
       - "${GGS_GAME_WORKER_W4_MONITOR_PORT:-22092}:8888"
+    volumes:
+      - ./configs/game-worker-w2.toml:/app/configs/config.toml:ro
+    networks:
+      - ggs_network
+
+  # 跨服(host 级)迁移 E2E：第二物理服(host=2)的固定 game 节点。
+  game-2:
+    image: ${GGS_IMAGE_PREFIX:-ggs}/game:${GGS_IMAGE_TAG:-dev}
+    container_name: ggs_game_2
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      etcd:
+        condition: service_healthy
+    command: ["-env-server-id", "2", "-env-gdconf-version", *gdconf-version, "-env-role", "fixed"]
+    ports:
+      - "${GGS_GAME2_CLUSTER_PORT:-22003}:20002"
+      - "${GGS_GAME2_MONITOR_PORT:-22094}:8888"
+    volumes:
+      - ./configs/game.toml:/app/configs/config.toml:rw
+    networks:
+      - ggs_network
+
+  # 跨服(host 级)迁移 E2E：第二物理服(host=2)的 standby 迁移目标。
+  game-worker-w5:
+    image: ${GGS_IMAGE_PREFIX:-ggs}/game:${GGS_IMAGE_TAG:-dev}
+    container_name: ggs_game_worker_w5
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      etcd:
+        condition: service_healthy
+    command: ["-env-server-id", "2", "-env-gdconf-version", *gdconf-version, "-env-role", "worker", "-env-worker-id", "w5", "-env-state", "standby"]
+    ports:
+      - "${GGS_GAME_WORKER_W5_MONITOR_PORT:-22093}:8888"
     volumes:
       - ./configs/game-worker-w2.toml:/app/configs/config.toml:ro
     networks:

@@ -15,7 +15,7 @@
 | `app/agent` | 网关 | 校验登录 token，选择 game 节点，将客户端请求转发到玩家 Actor；通过 `ggskit/infra/cluster` 参与集群 |
 | `app/game` | 运行时 | 承载游戏核心业务 Actor（`Server` / `Player`），将项目 Actor 定义装配到 `ggskit/infra/actor.Service` |
 | `app/login` | HTTP | 角色列表 / 创建 / 登录与登录 token 签发；使用 Redis / Mongo / actor registry / `ServerStore`，但不加入集群 |
-| `app/platform` | HTTP | 平台业务，实现创建服务元数据并预注册固定 `Server` Actor，提供 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`） |
+| `app/platform` | HTTP | 平台业务，实现创建服务元数据并预注册固定 `Server` Actor，提供逻辑服归属写入（`/server/set-host`）与物理服合服搬迁（`/server/migrate-host`），以及 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`） |
 | `app/client` | CLI | 本地客户端 / 机器人工具，支持多级自动补全与 protobuf JSON 输入；`client` 模式内置 `burst` 连续发送压测命令，`robot` 模式提供机器人池压测与基准报告 |
 
 ---
@@ -52,6 +52,7 @@ internal/
 │   ├── actors/      # 项目 Actor 类别、Define、模型
 │   ├── mongo/       # 共享 Mongo 模型与 repo
 │   ├── mongobd/     # 后台批量写盘封装 + 队列深度指标
+│   ├── servermap/   # 逻辑服↔物理服映射解析（Mongo 权威 + Redis 版本号驱动缓存失效）
 │   └── monitor/     # 监控 / 探针适配
 ├── models/          # 共享业务模型（如登录 token 载荷）
 ├── gdconf/          # 导表生成配置（MongoDB 数据源）
@@ -68,7 +69,7 @@ internal/
 - **持久化**：内存态修改打**脏标记** → `DelaySave` 延迟保存 → 落盘走 `mongobd` 后台 worker 池批量写，避免阻塞 Actor 主循环。
 - **Actor 路由**：固定节点策略 `ActorFixedNode` **优先于**分组路由 `ActorNodeGroup`；未注册 Actor 由 `grendezvous` 一致性哈希选择节点。
 - **集群**：`gcluster` 提供节点间长连接通信，服务发现由 etcd（`ggskit/infra/cluster`）负责。
-- **Actor 迁移**：三阶段（接管 → 转发 → 清理），规划函数基于**冻结计划**、租约保证幂等，支持动态扩容/缩容。
+- **Actor 迁移**：三阶段（接管 → 转发 → 清理），规划函数基于**冻结计划**、租约保证幂等，支持动态扩容/缩容。跨物理服(host 级)合服搬迁复用该整机迁移：逻辑服(`LogicalServerId`)与物理服(`HostId`)多对一，玩家数据仍按其逻辑服归属存 `game_<逻辑服ID>`，搬迁只需把归属(`internal/infra/servermap`，Mongo 权威 + Redis 版本号驱动进程内缓存失效)批量切到目标物理服，无需跨库搬数据。
 - **泛型**：仅作为边界处的**类型安全外壳**（handler 包装、模型基类、`CtxK`/`CbCtx`），运行时核心保持接口化，对性能无实质影响。
 - **可观测性**：Actor 日志按 **traceId 调用链**串联（`base/trace` 生成 128 位 TraceID，随 S2S 负载头在 Actor/节点间透传，异步回调还原、定时器新建 traceId），并按作用域注入 `serverId`（与区服 1:1 的 `game` fixed 节点 / `agent` 走进程级全局字段，可跨区服的 `game` worker 由实现了 `ServerIDCarrier` 的 Actor 在日志级注入），日志等级按业务层 / 底层框架分层（`logger.Get()` 与 `logger.GetFramework()` 各自独立）；并暴露 Prometheus 指标（`/metrics`：Actor/定时器数量、信箱积压（越过水位线 / 满 / 优先信箱阻塞 / 长度）、RPC/Cast 事件、迁移事件、panic 事件、请求量与处理延迟、`mongobd` 后台队列深度），超阈值（`[Actor] SlowRequestThreshold`）的慢请求记 `slow actor request` 慢日志。业务 handler 的 panic 由 `internal/infra/actor/handler` 在 dispatch 层统一 `recover`：向请求方回复 `ECInternalError`、记录带堆栈与 `trace_id` 的日志并上报 panic 事件（配套 `ActorPanic` 告警与看板）。
 - **启动/停机编排**：`ggskit/infra/app` 以有序 `Task` 列表编排流程——启动 **fail-fast**（任一步骤出错即中断），停机 **best-effort**（出错仅通告不中断）；各服务在接线处显式声明流程，模块级前后置钩子经 `internal/base/lifecycle` 注册。

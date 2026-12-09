@@ -16,6 +16,11 @@ scrape_configs:
         labels:
           role: game
           server_id: "1"
+      # 第二物理服(host=2)固定节点, 用于跨服(host 级)迁移 E2E 观测.
+      - targets: ["game-2:8888"]
+        labels:
+          role: game
+          server_id: "2"
 
   # 迁移 worker(standby/serving); 未启用迁移时抓取失败可忽略.
   - job_name: ggs-game-worker
@@ -25,5 +30,7 @@ scrape_configs:
           - "game-worker-w1:8888"
           - "game-worker-w2:8888"
           - "game-worker-w4:8888"
+          # 第二物理服(host=2)迁移目标.
+          - "game-worker-w5:8888"
         labels:
           role: game-worker

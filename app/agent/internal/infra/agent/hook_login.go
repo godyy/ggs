@@ -67,6 +67,11 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 	}
 	playerId = tokenInfo.CharacterID
 	serverId = tokenInfo.ServerID
+	// 物理服ID: 由登录服务按映射解析并写入 token; 旧 token 缺省时退回逻辑服ID(恒等映射).
+	hostId := tokenInfo.HostId
+	if hostId <= 0 {
+		hostId = serverId
+	}
 
 	// 获取登录锁.
 	lock := getLoginLock(tokenInfo.UID)
@@ -100,15 +105,15 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 		return
 	}
 	if errors.Is(err, gactor.ErrActorNotExists) || !checkLocation(playerLocation) {
-		// 选择节点.
-		nodeID, err := pickReadyWorker(serverId, playerId)
+		// 选择节点(按物理服).
+		nodeID, err := pickReadyWorker(hostId, playerId)
 		if err != nil {
-			a.errorFields("pick player worker failed", log.FldUid(tokenInfo.UID), log.FldServerId(serverId), log.FldPlayerId(playerId))
+			a.errorFields("pick player worker failed", log.FldUid(tokenInfo.UID), log.FldServerId(serverId), log.FldHostId(hostId), log.FldPlayerId(playerId))
 			a.Stop(pbc2s.DisconnectPush_SystemError)
 			return
 		}
 
-		a.infoFields("pick player worker", log.FldUid(tokenInfo.UID), log.FldServerId(serverId), log.FldPlayerId(playerId), log.FldNodeId(nodeID))
+		a.infoFields("pick player worker", log.FldUid(tokenInfo.UID), log.FldServerId(serverId), log.FldHostId(hostId), log.FldPlayerId(playerId), log.FldNodeId(nodeID))
 
 		// 更新节点信息.
 		if err := updatePlayerLocation(playerId, nodeID); err != nil {

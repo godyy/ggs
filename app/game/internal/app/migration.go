@@ -19,6 +19,8 @@ import (
 
 type migrationStartRequest struct {
 	TargetNodeIDs []string `json:"targetNodeIds"`
+	// TargetHostId 指定目标物理服: 非 0 时要求所有目标 worker 均归属该物理服(跨服搬迁校验).
+	TargetHostId int64 `json:"targetHostId"`
 }
 
 // targets 保留旧的单目标请求格式，并拒绝空值和重复目标。
@@ -116,7 +118,7 @@ func (a *appImpl) handleMigrationStart(w http.ResponseWriter, r *http.Request) {
 	}
 	targets := make([]actor.WorkerReadiness, 0, len(targetIDs))
 	for _, id := range targetIDs {
-		target, err := a.validateMigrationTarget(r.Context(), id)
+		target, err := a.validateMigrationTarget(r.Context(), id, request.TargetHostId)
 		if err != nil {
 			http.Error(w, pkgerrors.WithMessagef(err, "validate migration target %s", id).Error(), http.StatusBadRequest)
 			return
@@ -210,8 +212,9 @@ func (a *appImpl) handleMigrationFinalize(w http.ResponseWriter, r *http.Request
 	writeMigrationJSON(w, http.StatusOK, a.actorService.MigrationSnapshot())
 }
 
-// validateMigrationTarget 校验全局 worker 目标在线、兼容且仍处于 standby 状态。
-func (a *appImpl) validateMigrationTarget(ctx context.Context, targetNodeID string) (actor.WorkerReadiness, error) {
+// validateMigrationTarget 校验 worker 目标在线、兼容且仍处于 standby 状态。
+// targetHostID 非 0 时, 额外要求目标归属指定物理服(物理服维度校验)。
+func (a *appImpl) validateMigrationTarget(ctx context.Context, targetNodeID string, targetHostID int64) (actor.WorkerReadiness, error) {
 	if targetNodeID == "" || targetNodeID == selfNode("").GetNodeId() {
 		return actor.WorkerReadiness{}, errors.New("migration target is invalid")
 	}
@@ -221,6 +224,10 @@ func (a *appImpl) validateMigrationTarget(ctx context.Context, targetNodeID stri
 	}
 	if node.Category != consts.NodeGameWorker {
 		return actor.WorkerReadiness{}, errors.New("migration target must be a worker")
+	}
+	if targetHostID > 0 && node.ServerId != targetHostID {
+		return actor.WorkerReadiness{}, pkgerrors.WithMessagef(errors.New("migration target host mismatch"),
+			"target host %d, node host %d", targetHostID, node.ServerId)
 	}
 	readiness, err := actor.GetWorkerReadiness(ctx, a.redisClient, targetNodeID)
 	if err != nil {

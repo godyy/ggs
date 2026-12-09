@@ -14,7 +14,10 @@ import (
 	"github.com/godyy/ggs/internal/base/logger"
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
+	mongomodels "github.com/godyy/ggs/internal/infra/mongo/models"
+	mongorepo "github.com/godyy/ggs/internal/infra/mongo/repo"
 	imongobd "github.com/godyy/ggs/internal/infra/mongobd"
+	"github.com/godyy/ggs/internal/infra/servermap"
 	"github.com/godyy/ggs/internal/infra/systems"
 	"github.com/godyy/ggs/internal/utils/gdconfutils"
 	"github.com/godyy/ggskit/base/db/mongo"
@@ -42,6 +45,8 @@ type appImpl struct {
 	mongobd     *imongobd.BD  // mongo 后台.
 
 	cluster *cluster.Service // cluster.
+
+	serverMap *servermap.ServerMap // 逻辑服->物理服 映射解析器.
 
 	actorCodec       *actor.Codec           // actor编解码
 	actorRegistry    gactor.ActorRegistry   // actor 注册表
@@ -104,6 +109,7 @@ func Start() error {
 		}},
 		app.Task{Name: "redis", Run: appInst.startRedis},
 		app.Task{Name: "mongo", Run: appInst.startMongo},
+		app.Task{Name: "server-map", Run: appInst.startServerMap},
 		app.Task{Name: "metrics", Run: appInst.startMetrics},
 		app.Task{Name: "mongobd", Run: appInst.startMongoBD},
 		app.Task{Name: "gdconf", Run: appInst.loadGdconf},
@@ -149,6 +155,17 @@ func (a *appImpl) startMongo() error {
 		return pkgerrors.WithMessage(err, "connect mongo")
 	}
 	a.mongoClient = c
+	return nil
+}
+
+// startServerMap 构造 逻辑服->物理服 映射解析器(权威来源为平台库的服务器集合).
+func (a *appImpl) startServerMap() error {
+	serverRepo := mongorepo.NewServer(a.mongoClient.Database(mongomodels.DBPlatform))
+	m, err := servermap.NewServerMap(serverRepo, servermap.NewRedisVersionStore(a.redisClient))
+	if err != nil {
+		return pkgerrors.WithMessage(err, "new server map")
+	}
+	a.serverMap = m
 	return nil
 }
 

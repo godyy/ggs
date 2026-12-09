@@ -2,12 +2,16 @@ package repo
 
 import (
 	"context"
+	"errors"
 
 	"github.com/godyy/ggs/internal/infra/mongo/models"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
+
+// ErrServerNotFound 服务器不存在.
+var ErrServerNotFound = errors.New("server not found")
 
 type Server struct {
 	col *mongo.Collection
@@ -60,4 +64,53 @@ func (s *Server) GetAllServerIds(ctx context.Context) ([]int64, error) {
 		return nil, err
 	}
 	return ids, nil
+}
+
+// GetServerHosts 获取 逻辑服->物理服 映射, hostId 未设置时按恒等映射回退到 id.
+func (s *Server) GetServerHosts(ctx context.Context) (map[int64]int64, error) {
+	servers, err := s.GetAllServers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	hosts := make(map[int64]int64, len(servers))
+	for _, server := range servers {
+		host := server.HostId
+		if host <= 0 {
+			host = server.ID
+		}
+		hosts[server.ID] = host
+	}
+	return hosts, nil
+}
+
+// SetServerHost 设置服务器(逻辑服)的物理服归属.
+func (s *Server) SetServerHost(ctx context.Context, id, hostId int64) error {
+	res, err := s.col.UpdateOne(ctx, bson.M{"id": id}, bson.M{"$set": bson.M{"hostId": hostId}})
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrServerNotFound
+	}
+	return nil
+}
+
+// MigrateHost 将物理服 fromHostId 上的全部逻辑服批量改归属到 toHostId, 返回受影响的逻辑服数量.
+// 同时覆盖恒等映射情形: hostId 缺省(<=0)且自身 id 恰为 fromHostId 的逻辑服.
+func (s *Server) MigrateHost(ctx context.Context, fromHostId, toHostId int64) (int64, error) {
+	res, err := s.col.UpdateMany(ctx,
+		bson.M{"$or": []bson.M{
+			{"hostId": fromHostId},
+			{"id": fromHostId, "$or": []bson.M{
+				{"hostId": bson.M{"$exists": false}},
+				{"hostId": bson.M{"$lte": 0}},
+			}},
+		}},
+		bson.M{"$set": bson.M{"hostId": toHostId}},
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.ModifiedCount, nil
 }

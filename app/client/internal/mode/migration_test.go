@@ -36,8 +36,10 @@ import (
 	"github.com/godyy/ggs/internal/base/consts"
 	actorinfra "github.com/godyy/ggs/internal/infra/actor"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
+	mongomodels "github.com/godyy/ggs/internal/infra/mongo/models"
 	"github.com/godyy/ggskit/infra/noderouter"
 	goredis "github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -48,7 +50,11 @@ const (
 	workerW2NodeID = consts.NodeGameWorker + "/w2"
 	workerW3NodeID = consts.NodeGameWorker + "/w3"
 	workerW4NodeID = consts.NodeGameWorker + "/w4"
+	workerW5NodeID = consts.NodeGameWorker + "/w5"
 )
+
+// crossHostID 为第二物理服 ID, 用于跨服(host 级)迁移用例.
+const crossHostID = int64(2)
 
 // migrationConfig 迁移集成测试对接的外部栈配置.
 type migrationConfig struct {
@@ -772,6 +778,7 @@ func TestPlayerMigrationInvalidTargets(t *testing.T) {
 		{"目标非worker类别", map[string]any{"targetNodeIds": []string{consts.NodeGame + "/1"}}},
 		{"目标不在线", map[string]any{"targetNodeIds": []string{consts.NodeGameWorker + "/offline"}}},
 		{"目标非standby", map[string]any{"targetNodeIds": []string{workerW3NodeID}}},
+		{"目标物理服不匹配", map[string]any{"targetNodeIds": []string{workerW5NodeID}, "targetHostId": 1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -942,4 +949,181 @@ func TestWorkerRollingUpdate(t *testing.T) {
 		t.Fatalf("滚动更新期间心跳异常: sent=%d failed=%d err=%v", sent, failed, firstErr)
 	}
 	waitPlayerRegistryNode(t, redisCli, playerA, workerW2NodeID, 5*time.Second)
+}
+
+// TestPlayerMigrationCrossHost 覆盖跨物理服(host 级)迁移:
+// 源物理服(host=1)的 w1 上玩家整机迁往目标物理服(host=2)的 w5, 全程业务不中断.
+// 玩家数据仍按其逻辑服(ServerStore 归属)存储于 game_<逻辑服ID>, 故搬迁无需跨库搬数据.
+func TestPlayerMigrationCrossHost(t *testing.T) {
+	cfg := loadMigrationConfig(t)
+
+	mongoCli := itMongo(t, cfg.mongoURI)
+	redisCli := itRedis(t, cfg.redisAddr)
+	ensureServer(t, cfg.itConfig, mongoCli)
+
+	// 前置: w1=serving(host=1 源), w5=standby(host=2 目标); 复位上一轮迁移残留.
+	ensureWorkerStates(t, redisCli, map[string]actorinfra.WorkerAdmissionState{
+		workerW1NodeID: actorinfra.WorkerStateServing,
+		workerW5NodeID: actorinfra.WorkerStateStandby,
+	})
+	// 无论成败, 结束前复位两端状态, 避免影响后续用例.
+	t.Cleanup(func() {
+		ensureWorkerStates(t, redisCli, map[string]actorinfra.WorkerAdmissionState{
+			workerW1NodeID: actorinfra.WorkerStateServing,
+			workerW5NodeID: actorinfra.WorkerStateStandby,
+		})
+	})
+
+	signKey, err := utils.LoadSignKey(cfg.signKeyPath)
+	if err != nil {
+		t.Fatalf("load sign key %s failed: %v", cfg.signKeyPath, err)
+	}
+
+	// 步骤1: 玩家 A 落到源物理服(host=1)的 w1, 保持周期心跳作为迁移期流量.
+	sessA, playerA := loginPlayerOnWorker(t, cfg, signKey, redisCli, workerW1NodeID)
+	defer sessA.Close()
+	hb, stopHB := startHeartbeat(sessA)
+	defer stopHB()
+	time.Sleep(300 * time.Millisecond)
+
+	// 步骤2: 从 w1 发起跨物理服迁移到 w5, 并声明目标物理服为 host=2.
+	status, body := postMigration(t, cfg, "/admin/migration/start", map[string]any{
+		"targetNodeIds": []string{workerW5NodeID},
+		"targetHostId":  crossHostID,
+	})
+	if status != http.StatusAccepted {
+		t.Fatalf("cross-host start migration status=%d body=%s", status, body)
+	}
+
+	// 步骤3: 源排空; 目标进入接收(或迁移极快已收敛为 serving).
+	waitWorkerState(t, redisCli, workerW1NodeID, actorinfra.WorkerStateDraining, 5*time.Second)
+	waitWorkerStateIn(t, redisCli, workerW5NodeID,
+		[]actorinfra.WorkerAdmissionState{actorinfra.WorkerStateReceiving, actorinfra.WorkerStateServing}, 5*time.Second)
+
+	// 步骤4: 等待跨物理服迁移收敛.
+	snap := waitMigrationConverged(t, cfg, 60*time.Second)
+	if snap.TargetNodeID != workerW5NodeID {
+		t.Fatalf("跨服迁移目标=%s, 期望 %s", snap.TargetNodeID, workerW5NodeID)
+	}
+	if snap.MigratedActorCount < 1 {
+		t.Fatalf("跨服迁移已收敛但 MigratedActorCount=%d", snap.MigratedActorCount)
+	}
+
+	// 步骤5: 收敛后目标开放接入, 玩家 A 的 Registry 指向 host=2 的 w5.
+	waitWorkerState(t, redisCli, workerW5NodeID, actorinfra.WorkerStateServing, 15*time.Second)
+	waitPlayerRegistryNode(t, redisCli, playerA, workerW5NodeID, 15*time.Second)
+
+	// 步骤6: 迁移收敛后玩家 A 仍可服务(数据按逻辑服归属落盘, 不随物理服变化).
+	if _, err := sessA.SendReq(&pbc2s.HeartbeatReq{}); err != nil {
+		t.Fatalf("跨服迁移收敛后玩家 A 心跳失败: %v", err)
+	}
+
+	// 步骤7: 迁移收尾.
+	if status, body := postMigration(t, cfg, "/admin/migration/finish-forward", nil); status != http.StatusOK {
+		t.Fatalf("cross-host finish-forward status=%d body=%s", status, body)
+	}
+	if status, body := postMigration(t, cfg, "/admin/migration/finalize", nil); status != http.StatusOK {
+		t.Fatalf("cross-host finalize status=%d body=%s", status, body)
+	}
+	waitPlayerRegistryNode(t, redisCli, playerA, workerW5NodeID, 5*time.Second)
+
+	// 全程心跳无失败才视为跨物理服迁移不影响在线会话.
+	stopHB()
+	sent, failed, firstErr := hb.snapshot()
+	if sent == 0 {
+		t.Fatal("跨服迁移期间未观测到任何心跳, 用例未有效覆盖持续流量")
+	}
+	if failed > 0 {
+		t.Fatalf("跨服迁移期间心跳失败 %d/%d, 首个错误: %v", failed, sent, firstErr)
+	}
+}
+
+// TestServerMapMigrateHost 覆盖物理服合服搬迁的映射层: 经 platform 批量改归属到目标物理服.
+// 结束时精确还原原归属, 避免影响共享栈上的其他用例.
+func TestServerMapMigrateHost(t *testing.T) {
+	cfg := loadMigrationConfig(t)
+	mongoCli := itMongo(t, cfg.mongoURI)
+	ensureServer(t, cfg.itConfig, mongoCli)
+
+	// 记录原归属, 结束前用 set-host 精确还原.
+	origHost := serverHost(t, mongoCli, cfg.serverID)
+	t.Cleanup(func() {
+		postPlatformJSON(t, cfg, "/server/set-host", map[string]any{
+			"id": cfg.serverID, "host_id": origHost,
+		})
+	})
+
+	// 先把逻辑服置于源物理服(恒等映射), 使批量搬迁确定性生效.
+	if status, body := postPlatformJSON(t, cfg, "/server/set-host", map[string]any{
+		"id": cfg.serverID, "host_id": cfg.serverID,
+	}); status != http.StatusOK {
+		t.Fatalf("set-host status=%d body=%s", status, body)
+	}
+	if got := serverHost(t, mongoCli, cfg.serverID); got != cfg.serverID {
+		t.Fatalf("set-host 后归属=%d, 期望 %d", got, cfg.serverID)
+	}
+
+	// 批量搬迁: 源物理服(host=1) -> 目标物理服(host=2).
+	status, body := postPlatformJSON(t, cfg, "/server/migrate-host", map[string]any{
+		"from_host_id": cfg.serverID, "to_host_id": crossHostID,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("migrate-host status=%d body=%s", status, body)
+	}
+	var resp struct {
+		Code int `json:"code"`
+		Data struct {
+			Affected int64 `json:"affected"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &resp); err != nil {
+		t.Fatalf("decode migrate-host resp failed: %v body=%s", err, body)
+	}
+	if resp.Data.Affected < 1 {
+		t.Fatalf("migrate-host affected=%d, 期望 >=1", resp.Data.Affected)
+	}
+
+	// 权威归属已切到目标物理服.
+	if got := serverHost(t, mongoCli, cfg.serverID); got != crossHostID {
+		t.Fatalf("migrate-host 后归属=%d, 期望 %d", got, crossHostID)
+	}
+}
+
+// serverHost 读取逻辑服当前归属的物理服 ID(权威来源 platform.servers).
+func serverHost(t *testing.T, mongoCli *mongo.Client, serverID int64) int64 {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	coll := mongoCli.Database(mongomodels.DBPlatform).Collection(mongomodels.CollServer)
+	var doc struct {
+		HostID int64 `bson:"hostId"`
+	}
+	if err := coll.FindOne(ctx, bson.M{"id": serverID}).Decode(&doc); err != nil {
+		t.Fatalf("query server %d host failed: %v", serverID, err)
+	}
+	return doc.HostID
+}
+
+// postPlatformJSON 以 JSON 调用 platform HTTP 接口, 返回状态码与响应体.
+func postPlatformJSON(t *testing.T, cfg migrationConfig, path string, body any) (int, string) {
+	t.Helper()
+
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("marshal platform body failed: %v", err)
+	}
+	req, err := http.NewRequest(http.MethodPost, cfg.platformURLRoot+path, bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("new platform request failed: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	cli := &http.Client{Timeout: 15 * time.Second}
+	resp, err := cli.Do(req)
+	if err != nil {
+		t.Fatalf("call platform %s failed: %v", path, err)
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(respBody)
 }

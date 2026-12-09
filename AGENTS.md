@@ -21,7 +21,7 @@
 
 不要在本仓库重新实现 `ggskit` 已拥有的通用能力，例如 actor registry、actor router、cluster service、DB client、protocol registry 基础能力等。
 
-目前项目中，`server`和`game`服务之间是简单的一一对应关系，即每个`server`有且仅有一个`game`节点与之对应。后期会根据项目实际情况和需求，做出调整。
+当前项目中，`server`（逻辑服）与物理服（host）是多对一关系：逻辑服经 `internal/infra/servermap` 解析到归属物理服，物理服上承载一个固定 game 节点与若干 Player worker。玩家数据仍按逻辑服归属存储（`game_<逻辑服ID>`），物理服只决定运行位置，因此合服（host 级搬迁）只需切换归属并迁移 worker，不搬数据（见 §3.7）。
 
 ---
 
@@ -38,6 +38,7 @@
   - 游戏运行时。
   - 承载游戏核心业务逻辑相关 Actor, 目前暂时简单定义了`Server`和`Player`。
   - 将项目 Actor 定义装配到 `ggskit/infra/actor.Service`。
+  - 单物理服内有 `fixed` 与 `worker` 两种角色: `fixed` 承载固定节点 Actor(`Server` 等), `worker` 承载 `Player` 并支持动态迁移(见 §3.7)。
 
 - `app/login`
   - HTTP 登录 / 角色服务。
@@ -47,6 +48,7 @@
 - `app/platform`
   - HTTP 平台服务, 对接平台相关业务。
   - 目前只简单实现了创建服务元数据的业务，预注册固定节点 `Server` Actor，后续会根据需求扩展其他业务。
+  - 提供逻辑服归属写入(`/server/set-host`)与物理服合服搬迁(`/server/migrate-host`)。
   - 提供 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`）。
 
 - `app/client`
@@ -79,6 +81,9 @@ app/<service>/internal
 
 - `internal/infra/monitor`
   - 监控 / 探针的轻量路由适配。
+
+- `internal/infra/servermap`
+  - 逻辑服(logicalServerId) -> 物理服(hostId) 映射解析；Mongo 为权威来源，Redis 仅存版本号驱动进程内缓存失效。
 
 - `internal/models`
   - 项目共享业务模型，例如登录 token 载荷。
@@ -127,18 +132,20 @@ app/<service>/internal
 必须保持：
 
 ```text
-NodeName = strconv.FormatInt(ServerId, 10)
+服务器节点: NodeName = strconv.FormatInt(ServerId, 10)   # 示例 game/101
+worker 节点: NodeName = workerID, ServerId = hostId      # 示例 game-worker/w1
 NodeID   = category/nodeName
-示例      = game/101
 ```
 
 规则：
 
-- `NodeName` 必须且只能由 `ServerId` 推导。
-- 不要重新引入手工配置 `NodeName`。
-- 服务节点构造优先使用：
-  - `internal/base/nodeutil.MakeServerNodeName(serverId)`
-  - `internal/base/nodeutil.NewServerNode(category, serverId, addr)`
+- 服务器节点(fixed 类别`game` / `agent` / `login` 等)的 `NodeName` 必须且只能由 `ServerId` 推导。
+- worker 节点(`game-worker`)的 `NodeName` 为 `workerID`，其 `ServerId` 承载所属物理服(hostId)。
+- 不要重新引入手工配置服务器节点的 `NodeName`。
+- 节点构造优先使用 `internal/base/nodeutil`：
+  - `MakeServerNodeName(serverId)`
+  - `NewServerNode(category, serverId, addr)`
+  - `NewWorkerNode(workerID, hostID, addr)`
 
 ### 3.2 Actor 位置与归属
 
@@ -173,11 +180,13 @@ NodeID   = category/nodeName
 
 本仓库负责的路由策略主要在：
 
-- `app/game/internal/app/actor.go`
+- `internal/infra/actor/component.go`
   - `getNodeGroup`
   - `getActorFixedNode`
   - `getActorNodeGroup`
   - `getActorServerID`
+  - `MakeWorkerNodeGroup`
+  - 服务接线在 `app/<service>/internal/app` 把 `ServerStore` / `ServerHost` 注入 `actor.NewRouter`。
 
 - `app/agent/internal/infra/router/nodeselector.go`
   - 网关侧 game 节点选择逻辑。
@@ -185,6 +194,7 @@ NodeID   = category/nodeName
 规则：
 
 - 固定节点策略必须优先于分组路由。
+- Player 归组需经 逻辑服->物理服 映射解析到归属物理服的 worker 分组（`MakeWorkerNodeGroup(hostID)`）；game 侧(节点/Actor 归组)与 agent 侧(选点)共用同一分组键。
 - 服务特有路由策略放在服务接线或回调中。
 - 不要在本仓库伪造通用 router / selector 抽象。
 - 不要重建与底层 selector / router 重复的缓存，除非有明确必要。
@@ -218,6 +228,18 @@ NodeID   = category/nodeName
 - `CtxK` 的 key 判等基于内部指针身份，**必须全局唯一并复用同一实例**（通常在包级 `var` 定义一次）。
 - 异步回调上下文用 `CbCtx` 相关 API（`CbCtxK`）承载，异步 RPC 经 `RPCResp.Ctx()` 取回，用完释放。
 
+### 3.7 逻辑服与物理服
+
+`server`(逻辑服, logicalServerId) 与物理服(hostId)是多对一：逻辑服经 `internal/infra/servermap` 解析归属物理服，物理服承载一个固定 game 节点与若干 Player worker。
+
+规则：
+
+- 玩家数据按逻辑服归属存储(`game_<逻辑服ID>`)，与物理服解耦；搬迁只改归属并迁移 worker，不搬数据。
+- 映射权威来源为 Mongo(`platform.servers.hostId`)，`hostId` 未设置时按恒等映射回退(`hostId = id`)；Redis 仅存版本号(`servermap:version`)驱动进程内缓存失效，不要在本仓库另建映射缓存。
+- 合服(host 级)搬迁 = `platform` `/server/migrate-host` 批量改归属 + 复用 gactor 整机迁移，把源物理服 worker 上全部玩家迁到目标物理服 worker。
+- agent 无 Mongo，物理服经登录 token 的 `HostId` 下发；`HostId <= 0` 时回退 `serverId`。
+- worker 迁移管理接口(`/admin/migration/*`)仅 worker 角色暴露；跨物理服迁移经 `targetHostId` 声明目标物理服，与目标节点物理服(`node.ServerId`)不一致时拒绝。
+
 ---
 
 ## 4. 关键流程
@@ -228,14 +250,14 @@ NodeID   = category/nodeName
 2. 客户端连接 `agent`，发送 `LoginReq`。
 3. `agent` 校验 token，并获取分布式登录锁。
 4. `agent` 查询 actor registry，获取玩家 Actor 位置。
-5. 若位置缺失或失效，`agent` 基于 `serverId + playerId` 选择 game 节点。
+5. 若位置缺失或失效，`agent` 基于登录 token 的 `hostId`(物理服) + `playerId` 选择归属物理服的 Player worker。
 6. `agent` 更新玩家 Actor 位置到 registry。
 7. `agent` 连接玩家 Actor，转发登录 / 玩法流量。
 8. `game` 初始化玩家状态并返回响应。
 
 ### 4.2 平台创建服务器链路
 
-1. `platform` 在 MongoDB 创建服务器记录。
+1. `platform` 在 MongoDB 创建服务器记录，`hostId` 默认恒等映射(`= id`)，合服时经 `/server/migrate-host` 调整。
 2. 从 `game/<serverId>` 推导 `NodeId`。
 3. 在 registry 中预注册对应的 `Server` Actor。
 
@@ -269,7 +291,7 @@ make protos
 
 优先级：
 
-1. 先改 `app/game/internal/app/actor.go` 的服务级回调。
+1. 先改 `internal/infra/actor/component.go` 的路由回调（`getNodeGroup` / `getActorFixedNode` / `getActorNodeGroup` / `getActorServerID`）。
 2. 再看 `app/agent/internal/infra/router/nodeselector.go` 的网关选择逻辑。
 3. 只有确实属于通用能力时，才改 `ggskit`。
 
@@ -291,12 +313,12 @@ make protos
 internal/base/nodeutil
 ```
 
-这是高风险区域，必须保持 `ServerId -> NodeName -> NodeID` 约定。
+这是高风险区域：服务器节点必须保持 `ServerId -> NodeName -> NodeID` 约定，worker 节点保持 `workerID -> NodeName`、`hostId -> ServerId`。
 
 ### 5.6 修改 Actor 归属映射
 
 - login 写入路径：`app/login/internal/handlers/character.go`
-- game 读取与 fallback 路由：`app/game/internal/app/actor.go`
+- game 读取与 fallback 路由：`internal/infra/actor/component.go`
 - 服务接线：`app/<service>/internal/app/actor.go`
 - `ServerStore` 通用语义：属于 `ggskit`
 
@@ -305,8 +327,9 @@ internal/base/nodeutil
 ### 5.7 修改登录 token 共享载荷
 
 - 共享载荷定义：`internal/models`
+- 载荷含 `ServerID`(逻辑服) 与 `HostId`(物理服，由登录服务按 `servermap` 解析写入)。
 - token 生成 / 校验使用：各服务 handler 或 hook
-- 修改时保持 `agent` 预期的 token 结构兼容。
+- 修改时保持 `agent` 预期的 token 结构兼容（`HostId <= 0` 时 `agent` 回退 `serverId`）。
 
 ### 5.8 修改导表配置（gdconf）
 
@@ -358,6 +381,16 @@ make gen_gdconf ver=<版本>
 
 - 注册表在 `app/<service>/internal/app` 的 `metrics` 启动步骤统建，Actor / 请求 / mongobd 指标共用同一注册表暴露 `/metrics`，由 `EnableMetrics` 开关控制。
 - 告警规则 / 看板放 `docker/dev/monitoring/prometheus/rules/*.yml` 与 `docker/dev/monitoring/grafana/dashboards/*.json`（目录整体挂载，新增文件即被加载）；`app/game` 运维手册见 `docs/ops/actor-mailbox-runbook.md`。
+
+### 5.12 修改逻辑服↔物理服映射（合服搬迁）
+
+- 解析器：`internal/infra/servermap`（Mongo 权威 + Redis 版本号 `servermap:version`）。
+- 权威 repo：`internal/infra/mongo/repo/server.go`（`SetServerHost` / `MigrateHost`）。
+- 写入路径：`app/platform/internal/handlers/server.go`（`/server/set-host` 单条归属 / `/server/migrate-host` 按物理服批量搬迁）。
+- 透传路径：`app/login/internal/handlers/character.go` 将 `HostId` 写入登录 token；`app/agent/internal/infra/agent/hook_login.go` 按 `HostId` 选点。
+- game 路由：`internal/infra/actor/component.go` 的 `getActorNodeGroup` / `resolveHost`。
+
+变更映射来源时，写入路径与各读取路径（login token / agent 选点 / game 路由）必须一起更新。
 
 ---
 
@@ -491,7 +524,9 @@ func GetLevelOfItems(level int32) []*Item {
 
 - `app/agent/internal/infra/router/*_test.go`
 - `internal/infra/mongobd/*_test.go`
-- `app/game/internal/base/errs/*_test.go`
+- `internal/infra/servermap/*_test.go`
+- `internal/infra/actor/*_test.go`
+- `app/game/internal/app/migration_test.go`
 
 常用命令：
 
@@ -591,9 +626,10 @@ make bench-verify          # 校验结果是否满足阈值, 并与基线做回�
 提交或结束任务前确认：
 
 - 改动落点是否正确：服务层、根级 `internal/`，还是 `ggskit`？
-- 是否保持 `NodeName = ServerId` 推导规则？
+- 是否保持服务器节点 `NodeName = ServerId`、worker 节点 `NodeName = workerID` 的推导规则？
 - 是否保持固定节点优先于分组路由？
 - 是否保持 `Registry` 与 `ServerStore` 职责分离？
+- 逻辑服↔物理服映射是否保持 Mongo 权威 + Redis 版本号，且写入路径与各读取路径（login token / agent 选点 / game 路由）一致？
 - 是否避免直接修改生成协议文件？
 - 如果改了接线，是否验证启动或相关集成行为？
 - 如果改动看起来通用，是否确认它是否应该放到 `ggskit`？

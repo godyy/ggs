@@ -1,7 +1,9 @@
 package actor
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/godyy/gactor"
 	"github.com/godyy/ggs/internal/base/consts"
@@ -38,19 +40,31 @@ func CreateServerStore(cfg *ServerStoreConfig) (*ServerStore, error) {
 	return actor.NewServerStore(cfg)
 }
 
+// serverHostResolveTimeout 逻辑服->物理服 映射解析超时.
+const serverHostResolveTimeout = time.Second
+
+// ServerHostResolver 解析 逻辑服 -> 物理服 的映射.
+type ServerHostResolver interface {
+	// ServerHost 返回逻辑服对应的物理服ID; ok=false 表示无映射.
+	ServerHost(ctx context.Context, logicalServerID int64) (hostID int64, ok bool, err error)
+}
+
 // RouterConfig Actor路由配置.
 type RouterConfig struct {
 	ServerStore *ServerStore
+	// ServerHost 逻辑服->物理服 映射解析; 为 nil 时按恒等映射(逻辑服即物理服).
+	ServerHost ServerHostResolver
 }
 
 // NewRouter 创建Actor路由.
 func NewRouter(cfg RouterConfig) *Router {
 	serverStore := cfg.ServerStore
+	serverHost := cfg.ServerHost
 	router, _ := actor.NewRouter(actor.RouterConfig{
 		NodeGroup:      getNodeGroup,
 		ActorFixedNode: getActorFixedNode,
 		ActorNodeGroup: func(uid actor.ActorUID) (group string, ok bool) {
-			return getActorNodeGroup(uid, serverStore)
+			return getActorNodeGroup(uid, serverStore, serverHost)
 		},
 	})
 	return router
@@ -65,7 +79,11 @@ func getNodeGroup(node *cluster.Node) (string, bool) {
 	case consts.NodeGame:
 		return makeFixedNodeGroup(node.ServerId), true
 	case consts.NodeGameWorker:
-		return makeWorkerNodeGroup(), true
+		// worker 按其所属物理服(ServerId)分组, 便于按逻辑服路由与跨服迁移。
+		if node.ServerId <= 0 {
+			return "", false
+		}
+		return MakeWorkerNodeGroup(node.ServerId), true
 	default:
 		return "", false
 	}
@@ -84,17 +102,40 @@ func getActorFixedNode(uid gactor.ActorUID) (string, bool) {
 }
 
 // getActorNodeGroup 获取Actor节点分组.
-func getActorNodeGroup(uid gactor.ActorUID, serverStore *ServerStore) (string, bool) {
+func getActorNodeGroup(uid gactor.ActorUID, serverStore *ServerStore, serverHost ServerHostResolver) (string, bool) {
 	switch Category(uid.Category) {
 	case CategoryPlayer:
-		// 玩家必须有稳定区服归属，但所有 worker 共同承载玩家。
-		if _, ok := getActorServerID(uid, serverStore); !ok {
+		// 玩家有稳定区服归属(逻辑服), 经映射落到其归属物理服的 worker 分组内。
+		serverID, ok := getActorServerID(uid, serverStore)
+		if !ok {
 			return "", false
 		}
-		return makeWorkerNodeGroup(), true
+		hostID, ok, err := resolveHost(serverHost, serverID)
+		if err != nil {
+			logger.Get().Error("resolve server host failed",
+				zap.Int64("logicalServerId", serverID),
+				zap.Error(err))
+			return "", false
+		}
+		if !ok {
+			logger.Get().Info("server host not mapped", zap.Int64("logicalServerId", serverID))
+			return "", false
+		}
+		return MakeWorkerNodeGroup(hostID), true
 	default:
 		return "", false
 	}
+}
+
+// resolveHost 将逻辑服ID解析为物理服ID; resolver 为 nil 时按恒等映射(逻辑服即物理服).
+func resolveHost(resolver ServerHostResolver, logicalID int64) (hostID int64, ok bool, err error) {
+	if resolver == nil {
+		return logicalID, true, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), serverHostResolveTimeout)
+	defer cancel()
+	return resolver.ServerHost(ctx, logicalID)
 }
 
 // getActorServerID 获取 Actor 所属服务器ID.
@@ -126,6 +167,8 @@ func makeFixedNodeGroup(serverID int64) string {
 	return fmt.Sprintf("%s/%d", consts.NodeGame, serverID)
 }
 
-func makeWorkerNodeGroup() string {
-	return consts.NodeGameWorker
+// MakeWorkerNodeGroup 返回物理服 hostID 对应的 Player worker 分组名。
+// game 侧(节点归组/Actor 归组)与 agent 侧(选点)共用, 保证分组键一致。
+func MakeWorkerNodeGroup(hostID int64) string {
+	return fmt.Sprintf("%s/%d", consts.NodeGameWorker, hostID)
 }

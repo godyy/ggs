@@ -23,8 +23,8 @@ func (e *Env) applyFlags() {
 	}
 	e.role = role
 
-	// 固定 game 节点承载区服级 Actor，必须绑定一个区服数据库。
-	if !e.IsWorker() && e.serverId <= 0 {
+	// 固定 game 节点与 worker 均归属于同一物理服, 必须携带区服ID以推导数据库与 worker 分组。
+	if e.serverId <= 0 {
 		panic("env: env-server-id is required and must > 0")
 	}
 

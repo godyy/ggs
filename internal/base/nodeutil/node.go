@@ -23,14 +23,18 @@ func NewServerNode(category string, serverId int64, addr string) *cluster.Node {
 	}
 }
 
-// NewWorkerNode 构造全局共享的可迁移 Actor worker 节点。
-func NewWorkerNode(workerID, addr string) (*cluster.Node, error) {
+// NewWorkerNode 构造可迁移 Actor worker 节点, hostID 标识其所属物理服。
+func NewWorkerNode(workerID string, hostID int64, addr string) (*cluster.Node, error) {
 	if workerID == "" {
 		return nil, errors.New("worker id is required")
+	}
+	if hostID <= 0 {
+		return nil, errors.New("worker host id is required")
 	}
 	return &cluster.Node{
 		Category: consts.NodeGameWorker,
 		Name:     workerID,
 		Addr:     addr,
+		ServerId: hostID,
 	}, nil
 }

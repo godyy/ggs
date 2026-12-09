@@ -7,10 +7,12 @@
 - 覆盖范围：`standby -> receiving -> serving`、源 `serving -> draining`、agent 选点、gactor 迁移收敛、`finish-forward` 和 `finalize`。
 
 > 自动化回归：核心用例已落成集成测试 `app/client/internal/mode/migration_test.go`（`//go:build integration`），
-> 通过 `make test-integration` 运行，并已接入 CI 的 integration job（依赖 `w1=serving`、`w2=standby`、`w3=serving`、`w4=standby`）：
+> 通过 `make test-integration` 运行，并已接入 CI 的 integration job（依赖 `w1=serving`、`w2=standby`、`w3=serving`、`w4=standby`，以及跨服用例所需的 `w5=standby`+`game-2`）：
 > - `TestPlayerMigration`：单目标核心链路，覆盖 worker 状态流转、迁移期接入隔离、Actor Registry 位置切换、业务无断连与 `finish-forward`/`finalize` 收尾；
 > - `TestPlayerMigrationFanOut`：扩容一对多迁移（`w1 -> w2 + w4`），校验 `Actors[].TargetNodeID` 分布在 `w2`/`w4` 且 `Phase=migrated`、混合目标时顶层 `TargetNodeID` 为空、各 Actor 目标与 Rendezvous 预测一致；
-> - `TestPlayerMigrationInvalidTargets`：异常分支，覆盖空目标列表/空节点 ID/重复节点 ID/目标为源节点/非 worker 类别/目标不在线/目标非 `standby` 均返回 `400`，且不改变任何 worker 状态；
+> - `TestPlayerMigrationInvalidTargets`：异常分支，覆盖空目标列表/空节点 ID/重复节点 ID/目标为源节点/非 worker 类别/目标不在线/目标非 `standby`/目标物理服与声明不一致均返回 `400`，且不改变任何 worker 状态；
+> - `TestPlayerMigrationCrossHost`：跨物理服(host 级)迁移，源物理服 `w1`(host=1) 整机迁往目标物理服 `w5`(host=2)，请求携带 `targetHostId=2`，校验收敛后 Registry 指向 `w5`、数据仍按逻辑服落盘、在线会话不中断；
+> - `TestServerMapMigrateHost`：物理服合服搬迁映射层，经 platform `/server/migrate-host` 批量把源物理服上的逻辑服改归属到目标物理服，校验权威来源(`platform.servers.hostId`)切换与 `affected` 计数；
 > - `TestPlayerMigrationSourceShutdown`：源下线，迁移收尾后 `docker stop w1`，校验 readiness 记录被删除且已迁移玩家请求直达 `w2`（无 docker CLI 时自动跳过）；
 > - `TestWorkerRollingUpdate`：滚动更新，迁移收尾后 `docker restart w1` 模拟新版本发布，校验新实例以新 `instance_id` 重新注册并复位为 `serving`、已迁移玩家不被回迁且不受源重启影响（无 docker CLI 时自动跳过）。
 >
@@ -25,18 +27,21 @@
    docker compose -f docker/dev/docker-compose.yaml up -d
    ```
 
-2. 固定 game、`w1`、`w2`、`w3`、`w4` 均运行于 `ggs_network`，在容器内统一使用 `20002` 集群端口；worker 宿主机迁移管理端口分别为 `22089`、`22090`、`22091`、`22092`。`w4` 复用 `w2` 的配置，初始状态为 `standby`。
+2. 固定 game、`w1`、`w2`、`w3`、`w4` 均运行于 `ggs_network`，在容器内统一使用 `20002` 集群端口；worker 宿主机迁移管理端口分别为 `22089`、`22090`、`22091`、`22092`。`w4` 复用 `w2` 的配置，初始状态为 `standby`。worker 与固定 game 同属物理服，需以 `-env-server-id` 启动（compose 已注入 `GGS_GAME_SERVER_ID`，默认 `1`）。
 
-3. 等待三个 worker 注册并检查 Redis 状态：
+   跨物理服(host 级)用例额外依赖第二物理服：固定 `game-2`（`-env-server-id 2`，监控口 `22094`）与 standby `game-worker-w5`（`-env-server-id 2 -env-worker-id w5`，迁移管理口 `22093`）。`w5` 与 `game-2` 同属 `host=2`，作为跨服迁移目标。
+
+3. 等待 worker 注册并检查 Redis 状态：
 
    ```bash
    redis-cli HGET actor:migration:worker:game-worker/w1 state
    redis-cli HGET actor:migration:worker:game-worker/w2 state
    redis-cli HGET actor:migration:worker:game-worker/w3 state
    redis-cli HGET actor:migration:worker:game-worker/w4 state
+   redis-cli HGET actor:migration:worker:game-worker/w5 state
    ```
 
-   预期依次为 `serving`、`standby`、`serving`、`standby`，且四个 Hash 均包含非空的 `instance_id`、`build_version`、`protocol_version`。
+   预期依次为 `serving`、`standby`、`serving`、`standby`、`standby`，且五个 Hash 均包含非空的 `instance_id`、`build_version`、`protocol_version`。
 
 4. 使用两个独立账号创建并登录角色。玩家 A 保持客户端连接和周期性请求，用作迁移对象；玩家 B 在迁移启动后登录，用作 agent 新玩家选点验证。
 
@@ -54,7 +59,7 @@
 curl -i -X POST http://127.0.0.1:22089/admin/migration/start \
   -H 'Authorization: Bearer dev-migration-token' \
   -H 'Content-Type: application/json' \
-  -d '{"targetNodeId":"game-worker/w2"}'
+  -d '{"targetNodeIds":["game-worker/w2"]}'
 ```
 
 | 步骤 | 操作 | 预期结果 |
@@ -113,6 +118,43 @@ curl -i -X POST http://127.0.0.1:22089/admin/migration/finalize \
 - 多个源并发预约相同目标：仅一个请求可成功预约；失败请求返回 `409`，它之前预约的其他目标恢复 `standby`，成功请求的目标不受影响。检查各目标的 `instance_id` 和 `migration_id`，避免将其他任务的状态误认作回滚失败。
 - 源不是 `serving` 或 gactor 拒绝启动：返回 `409`，本次已预约目标恢复 `standby`；若源已被本次请求切为 `draining`，应恢复 `serving`。Redis 故障可能使回滚失败，此时检查错误日志并人工处理，不应认定回滚成功。
 
+## 跨物理服(host 级)迁移
+
+用于物理服合服搬迁：把源物理服(`host=1`)的 worker 上全部玩家整机迁往目标物理服(`host=2`)的 worker，并把逻辑服归属批量改到目标物理服。逻辑服(`LogicalServerId`)与物理服(`HostId`)多对一，玩家数据仍按其逻辑服归属存储于 `game_<逻辑服ID>`，因此搬迁只涉及路由与归属语义对齐，**无需跨库搬数据**。
+
+前置：`w1=serving`(host=1 源)、`w5=standby`(host=2 目标)；`game-2` 与 `w5` 同属 `host=2`。
+
+1. 登录玩家 A 至 `w1` 并保持周期心跳。从 `w1` 发起跨物理服迁移，并显式声明目标物理服：
+
+   ```bash
+   curl -i -X POST http://127.0.0.1:22089/admin/migration/start \
+     -H 'Authorization: Bearer dev-migration-token' \
+     -H 'Content-Type: application/json' \
+     -d '{"targetNodeIds":["game-worker/w5"],"targetHostId":2}'
+   ```
+
+   预期返回 `202 Accepted`。`targetHostId` 与目标节点的物理服(`node.ServerId`)不一致时返回 `400`。
+
+2. 轮询 `GET /admin/migration` 直到 `Converged=true`，目标为 `game-worker/w5` 且已迁移 Actor 数量至少为 1；`w5` 收敛后转为 `serving`，玩家 A 的 Registry 位置指向 `w5`，持续请求无断连、无业务错误。
+
+3. 批量搬迁逻辑服归属：将源物理服上的全部逻辑服改归属到目标物理服(权威来源为 `platform.servers.hostId`)。
+
+   ```bash
+   curl -i -X POST http://127.0.0.1:8081/api/v1/server/migrate-host \
+     -H 'Content-Type: application/json' \
+     -d '{"from_host_id":1,"to_host_id":2}'
+   ```
+
+   预期返回 `200 OK`，响应 `data.affected` 为受影响逻辑服数量(`>=1`)，且对应逻辑服的 `hostId` 已切为 `2`。
+
+4. 调用 `finish-forward`、`finalize` 完成源端收尾，确认玩家 A 仍可服务、Registry 保持指向 `w5`。
+
+### 异常和回滚
+
+- `targetHostId <= 0` 或与目标节点的物理服不一致：返回 `400`，源和目标状态不变。
+- `migrate-host` 的 `from_host_id` 与 `to_host_id` 相等时为空操作；任一 `<= 0` 返回错误。
+- 跨库数据无需搬迁；若收尾后玩家请求仍被路由到源物理服，检查 `servermap` 归属(`servermap:version` 是否已推进)与 agent 登录 token 中的 `HostId`。
+
 ## 验收标准
 
 1. `standby` 和 `receiving` worker 均不会被 agent 用作新 Player 的部署节点。
@@ -123,6 +165,7 @@ curl -i -X POST http://127.0.0.1:22089/admin/migration/finalize \
 6. 源 worker 下线后，agent 对已迁移 Player 的请求必须直达目标 worker，不能依赖源端转发。
 7. 一对多迁移中每个 Actor 的目标在计划冻结后保持不变；所有目标在全局收敛前均不接收新玩家。
 8. 任一目标预约失败时，本次此前成功预约的目标应被释放，不得改变其他迁移任务的预约。
+9. 跨物理服迁移中，`targetHostId` 必须与目标节点物理服一致；收敛后玩家 Registry 指向目标物理服节点，权威归属(逻辑服->物理服)已批量切换，且无需跨库搬数据。
 
 ## 失败信息收集
 
@@ -133,9 +176,11 @@ redis-cli HGETALL actor:migration:worker:game-worker/w1
 redis-cli HGETALL actor:migration:worker:game-worker/w2
 redis-cli HGETALL actor:migration:worker:game-worker/w3
 redis-cli HGETALL actor:migration:worker:game-worker/w4
+redis-cli HGETALL actor:migration:worker:game-worker/w5
+redis-cli GET servermap:version   # 逻辑服->物理服映射版本号
 
 curl -s http://127.0.0.1:22089/admin/migration \
   -H 'Authorization: Bearer dev-migration-token'
 ```
 
-同时保存 agent、`w1`、`w2`、`w3`、`w4` 的日志，尤其是 `pick player worker`、`worker migration converged` 和目标预约、激活、释放失败日志。
+同时保存 agent、`w1`、`w2`、`w3`、`w4`、`w5` 的日志，尤其是 `pick player worker`、`worker migration converged` 和目标预约、激活、释放失败日志。
