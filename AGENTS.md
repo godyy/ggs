@@ -74,7 +74,7 @@ app/<service>/internal
 旧的共享 `app/internal` 已迁移到根级 `internal/`。根级 `internal/` 是项目共享层，不是通用基础设施层。
 
 - `internal/base`
-  - 项目常量、生命周期钩子注册表（泛化 `Hook`）、logger 初始化（业务层 / 底层框架分层等级）、packet helper、nodeutil。
+  - 项目常量（含登录锁前缀 `LoginLockKeyPrefix`、token 防重放 key 前缀 `TokenJtiKeyPrefix`、聊天防刷常量 `ChatMsgMaxLen` / `ChatMinInterval` 等）、生命周期钩子注册表（泛化 `Hook`）、logger 初始化（业务层 / 底层框架分层等级）、packet helper、nodeutil。
 
 - `internal/infra/actors`
   - 项目 Actor 类别、Define、模型、持久化接入。
@@ -106,7 +106,7 @@ app/<service>/internal
   - actor 协议专属工具（`gen_pidlock` / `gen_register`）仍在 `internal/infra/actor/protocol/tools`，不要混放。
 
 - `internal/utils`
-  - 项目共享工具，例如 Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）。
+  - 项目共享工具，例如 Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）、登录锁 key 拼装（`utils.LoginLockKey`）、令牌桶限流器（`utils/ratelimit`，`Limiter` + `IPManger`，无新依赖，供 HTTP 限流 / agent 消息频率限制复用）。
 
 ### 2.3 `ggskit` 边界
 
@@ -446,6 +446,17 @@ make gen_gdconf ver=<版本>
 - 转服流程幂等：重复执行时，若角色已归属目标逻辑服，仅校正稳定归属后返回。
 - 转服必须与登录互斥：转服 / 登录握手 / 签发 token 三者共用 per-UID 登录锁（`utils.LoginLockKey`），锁 key 禁止在各服务重复拼装；转服持锁期间跨库复制可能超过锁过期时间，需后台续租（`redisLoginLock`）。
 
+### 5.15 安全与限流
+
+安全改动落点
+
+- **token 防重放（jti）：`app/agent/internal/infra/agent/hook_login.go`：`parseLoginToken` 解析 JWT 的 `jti` / `exp`，登录流程中经 Redis `SETNX token_jti:<jti>`（TTL = token 剩余有效期）标记一次性使用，重放返回 `ECInvalidToken` 并断开；建立 Player 连接前失败释放 jti 允许重试，连接成功后保留至自然过期；Redis 异常降级放行不阻塞登录。配置开关 `[Security] EnableJtiReplayProtection`。
+  - key 前缀见 `internal/base/consts.TokenJtiKeyPrefix`，禁止各服务重复拼装。
+- **agent 连接限流**：`app/agent/internal/app/listen.go` 的 `connLimiter`（全局最大连接数 `MaxConnections` + 单 IP 最大连接数 `MaxConnsPerIP`，`<=0` 表示不限制），`handleConn` 入口 `acquire`、`defer release`；`acquire` 采用 Add-then-check-rollback，单 IP 计数归零后从 `sync.Map` 删除避免内存泄漏；超限关闭连接。配置段 `[Conn]`。
+- **HTTP 层限流**：`app/login/internal/handlers/middleware/ratelimit.go` 与 `app/platform/internal/handlers/ratelimit.go` 各有 `RateLimit` Gin 中间件，按 IP 令牌桶（`internal/utils/ratelimit.IPManger`），配置段 `[RateLimit]`（`Enable`/`Rate`/`Burst`），超限返回 429；限流器用 `sync.Once` 懒加载保证并发安全。
+- **agent 消息频率限制**：`app/agent/internal/infra/agent/agent.go` 的 `Agent.rateLimiter`，`readLoop` 每收一条消息 `Allow()`，超限断开；配置段 `[MsgRateLimit]`。
+- **聊天防刷**：`app/game/internal/systems/chat.go` 的 `PlayerSendMsg` 入口校验内容长度（`consts.ChatMsgMaxLen`）与发言间隔（`consts.ChatMinInterval`，`Player.LastChatAt`），超限返回 `ECChatContentTooLong` / `ECChatTooFrequent`（错误码 2015/2016，见 §6 错误码段位）。
+
 ---
 
 ## 6. 协议与生成代码
@@ -567,6 +578,12 @@ func GetLevelOfItems(level int32) []*Item {
 - `world` 私有 DB 名：`world`（`consts.WorldDBName`）。
 - `game` 的 gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`），版本库名为 `gdconf_<version>`（前缀见 `consts.GdConfDBPrefix`，由 `utils.GdConfDBName` 拼装）。
 - `game` 的 `[Actor] SlowRequestThreshold` 控制慢请求日志阈值（`<=0` 关闭，见 §5.11）。
+- **安全与限流配置**：
+  - agent `[Security] EnableJtiReplayProtection`：token 防重放开关（dev / docker dev 默认开启）。
+  - agent `[Conn] MaxConnections` / `MaxConnsPerIP`：全局最大连接数与单 IP 最大连接数（`<=0` 不限制，默认 10000 / 50）。
+  - login / platform `[RateLimit] Enable` / `Rate` / `Burst`：HTTP 层按 IP 令牌桶限流（默认 Enable=true, Rate=10/s, Burst=20）。
+  - agent `[MsgRateLimit] Enable` / `Rate` / `Burst`：单连接消息频率限制（默认 Enable=true, Rate=20/s, Burst=50）。
+  - 聊天防刷阈值为常量（`internal/base/consts.ChatMsgMaxLen` / `ChatMinInterval`），不走配置。
 - registry / `ServerStore` 复用服务现有 Redis client，不新增重复客户端或配置源。
 - 服务启动 / 停机流程由 `ggskit/infra/app` 编排，步骤在 `app/<service>/internal/app/app.go` 显式声明，不预先注册。
 

@@ -60,7 +60,7 @@ internal/
 ├── gdconf/          # 导表生成配置（MongoDB 数据源）
 ├── protocol/        # .proto 源、生成代码、注册表、工具
 ├── tools/           # 跨切面生成 / 校验工具（gen_errcode / gen_gdconf / benchcheck 等）
-└── utils/           # 共享工具（Gin / HTTP helper、登录锁 key 拼装、gdconf 版本库名拼装）
+└── utils/           # 共享工具（Gin / HTTP helper、登录锁 key 拼装、gdconf 版本库名拼装、令牌桶限流器 ratelimit）
 ```
 
 ---
@@ -77,6 +77,7 @@ internal/
 - **启动/停机编排**：`ggskit/infra/app` 以有序 `Task` 列表编排流程——启动 **fail-fast**（任一步骤出错即中断），停机 **best-effort**（出错仅通告不中断）；各服务在接线处显式声明流程，模块级前后置钩子经 `internal/base/lifecycle` 注册。
 - **配置热加载**：`gdconf` 配置以 MongoDB database 为版本单位，版本库名由 `utils.GdConfDBName(version)` 拼装为 `gdconf_<版本>`（前缀见 `consts.GdConfDBPrefix`），对外只暴露 `version`；`platform` `/server/reload-gdconf` 扇出各 `Server` Actor，经 S2S `ReloadGDConfReq` 按目标版本热加载，更新与回滚统一，`/gdconf/versions` 直连 Mongo 返回可用版本列表。
 - **离线转服**：`platform` `/character/transfer` 改变玩家逻辑服归属（`serverID`）——玩家数据跨库复制（`game_<源>` → `game_<目标>`，按 `_id` upsert）+ `ServerStore` 归属转移 + `Character.ServerID` 条件更新，幂等且仅允许离线角色。**转服与登录互斥**：转服复用 agent 登录握手 / login 签发 token 的同一把 per-UID 登录锁（`internal/utils.LoginLockKey`），并在持锁后再校验离线，避免转服期间玩家并发上线导致「在线玩家在旧服 / 归属已新服」的数据错位。
+- **安全与限流**：登录 token 防重放（agent 侧以 JWT `jti` 为 key 经 Redis `SETNX` 标记一次性使用，重放返回 `ECInvalidToken`，Redis 异常降级放行）；agent 连接限流（全局最大连接数 + 单 IP 最大连接数）；HTTP 层按 IP 令牌桶限流（login / platform 共用 `internal/utils/ratelimit`，`sync.Once` 懒加载）；agent 单连接消息频率限制（`[MsgRateLimit]`）；聊天防刷（内容长度上限 `consts.ChatMsgMaxLen` 与发言最小间隔 `consts.ChatMinInterval`，超限返回 `ECChatContentTooLong` / `ECChatTooFrequent`）。
 
 ---
 

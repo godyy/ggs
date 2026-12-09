@@ -13,6 +13,7 @@ import (
 	"github.com/godyy/ggs/internal/base/crypto"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
 	"github.com/godyy/ggs/internal/infra/actor/protocol/registry/c2s"
+	"github.com/godyy/ggs/internal/utils/ratelimit"
 	codecc2s "github.com/godyy/ggskit/base/codec/c2s"
 	"github.com/godyy/ggskit/base/crypto/aes"
 	pkgerrors "github.com/pkg/errors"
@@ -37,6 +38,7 @@ type Agent struct {
 	stopFlag         int32                       // 停机标志.
 	stopReason       pbc2s.DisconnectPush_Reason // 停机原因.
 	chStop           chan struct{}               // 用于提供停止信号.
+	rateLimiter      *ratelimit.Limiter          // 单连接消息频率限流器(nil 表示不限制).
 }
 
 // NewAgent 创建Agent.
@@ -46,12 +48,19 @@ func NewAgent(conn net.Conn, secretKey []byte) (*Agent, error) {
 		return nil, pkgerrors.WithMessage(err, "create crypto failed")
 	}
 
-	return &Agent{
+	a := &Agent{
 		conn:             conn,
 		crypto:           crypto,
 		chPendingPackets: make(chan *gactor.Buffer, maxPendingPackets),
 		chStop:           make(chan struct{}),
-	}, nil
+	}
+
+	// 单连接消息频率限制.
+	if app.Config().MsgRateLimit.Enable {
+		a.rateLimiter = ratelimit.New(app.Config().MsgRateLimit.Rate, app.Config().MsgRateLimit.Burst)
+	}
+
+	return a, nil
 }
 
 // PlayerId Agent 关联的 PlayerId.
@@ -91,6 +100,13 @@ read_loop:
 			p, err := packetReadWriter.ReadAndDecryptPacket(a.conn, a.crypto)
 			if err != nil {
 				a.errorFields("[readLoop] read packet field", log.FldError(err))
+				a.stop(pbc2s.DisconnectPush_SystemError)
+				break read_loop
+			}
+
+			// 消息频率限制: 超限则断开连接.
+			if a.rateLimiter != nil && !a.rateLimiter.Allow() {
+				a.infoFields("[readLoop] message rate limit exceeded")
 				a.stop(pbc2s.DisconnectPush_SystemError)
 				break read_loop
 			}

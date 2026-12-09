@@ -388,6 +388,20 @@ func (m *chatModule) forwardMsg(room *chat.Room, record *chat.MessageRecord) {
 
 // PlayerSendMsg 玩家发送聊天消息.
 func (m *chatModule) PlayerSendMsg(p *actors.Player, roomId int64, content string, cb func(p *actors.Player, err error)) {
+	// 内容长度限制.
+	if len(content) > consts.ChatMsgMaxLen {
+		cb(p, actor.WithPbError(pbcommon.ErrCode_ECChatContentTooLong))
+		return
+	}
+
+	// 发言频率限制.
+	now := time.Now().Unix()
+	if now-p.LastChatAt < consts.ChatMinInterval {
+		cb(p, actor.WithPbError(pbcommon.ErrCode_ECChatTooFrequent))
+		return
+	}
+	p.LastChatAt = now
+
 	// 世界频道转发到世界聊天管理 Actor, 其余转发到本区服 ChatMgr.
 	target := m.MgrUID(p.ServerID())
 	if roomId == consts.WorldChatRoomID {

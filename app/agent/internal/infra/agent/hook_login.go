@@ -59,12 +59,13 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 	}
 
 	// 解析token
-	tokenInfo, errcode := parseLoginToken(a, req.Token)
+	lt, errcode := parseLoginToken(a, req.Token)
 	if errcode != pbcommon.ErrCode_ECSuccess {
 		a.sendRespMessage(seq, &pbcommon.Error{Code: errcode})
 		a.Stop(pbc2s.DisconnectPush_Unknown)
 		return
 	}
+	tokenInfo := lt.info
 	playerId = tokenInfo.CharacterID
 	serverId = tokenInfo.ServerID
 	// 物理服ID: 由登录服务按映射解析并写入 token; 旧 token 缺省时退回逻辑服ID(恒等映射).
@@ -73,12 +74,33 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 		hostId = serverId
 	}
 
-	// 获取登录锁.
-	lock := getLoginLock(tokenInfo.UID)
-
 	// 创建 context.
 	ctx, cancel := context.WithTimeout(context.Background(), loginLockExpiry)
 	defer cancel()
+
+	// token 防重放: 同一 jti 只能使用一次.
+	// jtiConsumed 标记 token 是否已成功消费(建立 Player 连接); 中途失败则释放 jti 允许重试.
+	jtiConsumed := false
+	if app.Config().Security.EnableJtiReplayProtection && lt.jti != "" {
+		ok, err := consumeJti(ctx, lt.jti, lt.exp)
+		if err != nil {
+			// Redis 异常时降级放行, 不阻塞登录.
+			a.errorFields("consume jti failed, degrade to allow", log.FldUid(tokenInfo.UID), log.FldError(err))
+		} else if !ok {
+			a.infoFields("token replay detected", log.FldUid(tokenInfo.UID), zap.String("jti", lt.jti))
+			a.sendRespMessage(seq, &pbcommon.Error{Code: pbcommon.ErrCode_ECInvalidToken})
+			a.Stop(pbc2s.DisconnectPush_Unknown)
+			return
+		}
+		defer func() {
+			if !jtiConsumed {
+				releaseJti(context.Background(), lt.jti)
+			}
+		}()
+	}
+
+	// 获取登录锁.
+	lock := getLoginLock(tokenInfo.UID)
 
 	// 登录锁加锁.
 	if err := lock.Lock(ctx); err != nil {
@@ -131,6 +153,9 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 		return
 	}
 
+	// 已建立 Player 连接, token 视为已消费, 不再释放 jti.
+	jtiConsumed = true
+
 	// 更新 agent
 	a.playerId = playerId
 	a.sessionId = sessionId
@@ -148,8 +173,15 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 	}
 }
 
+// loginToken 登录令牌解析结果.
+type loginToken struct {
+	info *models.TokenInfo // 令牌信息
+	jti  string            // JWT ID, 用于防重放
+	exp  int64             // 过期时间(unix 秒)
+}
+
 // parseLoginToken 解析登录令牌.
-func parseLoginToken(a *Agent, token string) (*models.TokenInfo, pbcommon.ErrCode) {
+func parseLoginToken(a *Agent, token string) (*loginToken, pbcommon.ErrCode) {
 	// 解析token
 	claims, err := authjwt.ParseToken(tokenKey, token)
 	if err != nil {
@@ -171,7 +203,42 @@ func parseLoginToken(a *Agent, token string) (*models.TokenInfo, pbcommon.ErrCod
 		return nil, pbcommon.ErrCode_ECInvalidToken
 	}
 
-	return ti, pbcommon.ErrCode_ECSuccess
+	// 提取 jti 与 exp, 用于防重放.
+	lt := &loginToken{info: ti}
+	if jti, ok := claims["jti"].(string); ok {
+		lt.jti = jti
+	}
+	if exp, ok := claims["exp"].(float64); ok {
+		lt.exp = int64(exp)
+	}
+
+	return lt, pbcommon.ErrCode_ECSuccess
+}
+
+// consumeJti 以 SETNX 方式标记 jti 已使用, 防止 token 重放.
+// 返回 true 表示首次消费成功, false 表示已被使用(重放).
+// TTL 取 token 剩余有效期, 到期自动清理.
+func consumeJti(ctx context.Context, jti string, exp int64) (bool, error) {
+	ttl := time.Until(time.Unix(exp, 0))
+	if ttl <= 0 {
+		// token 已过期, 无需防重放(签名校验已拒绝过期 token, 这里兜底).
+		return true, nil
+	}
+	key := consts.TokenJtiKeyPrefix + jti
+	res := app.RedisClient().SetNX(ctx, key, "1", ttl)
+	if err := res.Err(); err != nil {
+		return false, err
+	}
+	return res.Val(), nil
+}
+
+// releaseJti 释放已标记的 jti, 登录失败时调用以允许重试.
+func releaseJti(ctx context.Context, jti string) {
+	if jti == "" {
+		return
+	}
+	key := consts.TokenJtiKeyPrefix + jti
+	app.RedisClient().Del(ctx, key)
 }
 
 // handleLoginGameResp 处理登录游戏响应.

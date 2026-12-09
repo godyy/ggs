@@ -21,6 +21,7 @@ type Player struct {
 	serverID          int64          // 玩家稳定所属的游戏服务器 ID.
 	heartbeatTimerId  gactor.TimerId // 心跳定时器ID.
 	lastHeartbeatTime int64          // 上一次心跳处理时间.
+	LastChatAt        int64          // 上一次聊天发言时间(unix秒), 用于发言频率限制.
 }
 
 // 编译期校验 Player 声明了稳定区服归属, 供 Actor 日志注入 serverId.

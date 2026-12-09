@@ -32,6 +32,18 @@ type Config struct {
 		Mongo *mongo.Config
 	}
 
+	// RateLimit HTTP 限流配置(按 IP 维度).
+	RateLimit struct {
+		// Enable 是否启用.
+		Enable bool
+
+		// Rate 每秒允许的请求数.
+		Rate float64
+
+		// Burst 突发大小.
+		Burst int
+	}
+
 	// Log 日志配置
 	Log *logger.Config
 }

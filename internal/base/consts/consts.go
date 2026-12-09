@@ -31,4 +31,17 @@ const (
 	// agent 登录握手 / login 签发 token / platform 离线转服 共用同一把 per-UID 锁, 三者互斥.
 	// key 组装见 internal/utils.LoginLockKey.
 	LoginLockKeyPrefix = "agent_login_lock:"
+
+	// TokenJtiKeyPrefix 登录令牌 jti 防重放 key 前缀.
+	// agent 校验登录 token 时, 以 jti 为 key 写入 Redis(SETNX + TTL), 同一 token 只能使用一次.
+	TokenJtiKeyPrefix = "token_jti:"
+)
+
+// 聊天防刷相关常量.
+const (
+	// ChatMsgMaxLen 单条聊天消息最大长度(字符数), 超限拒绝发送.
+	ChatMsgMaxLen = 200
+
+	// ChatMinInterval 两次发言最小间隔(秒), 防止刷屏.
+	ChatMinInterval = 1
 )

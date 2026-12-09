@@ -29,6 +29,7 @@ func reigsterHandler(h handler) {
 }
 
 func SetupRoutes(root *gin.RouterGroup, version string) {
+	root = root.Group("/"+version, RateLimit)
 	for _, h := range handlers {
 		h.setupRoutes(root, version)
 	}
@@ -37,7 +38,7 @@ func SetupRoutes(root *gin.RouterGroup, version string) {
 func init() {
 	internal.SetupRoutes = func(root *gin.RouterGroup) {
 		version := "v1"
-		root = root.Group("/" + version)
+		root = root.Group("/"+version, RateLimit)
 		for _, h := range handlers {
 			h.setupRoutes(root, version)
 		}

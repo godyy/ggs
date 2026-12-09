@@ -32,4 +32,6 @@ enum ErrCode {
   ECChatRoomTypeCantInvite = 2012;        // 聊天室类型不能邀请.
   ECChatRoomMemberCountExceed = 2013;     // 成员数量超过最大限制.
   ECChatRoomTypeInvalid = 2014;           // 聊天室类型无效.
+  ECChatContentTooLong = 2015;            // 聊天内容过长.
+  ECChatTooFrequent = 2016;               // 聊天发言过于频繁.
 }

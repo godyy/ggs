@@ -32,7 +32,7 @@
 
 ## 3. Actor 协议错误码(`common.ErrCode`)
 
-共 22 项。
+共 24 项。
 
 | 值 | 名称 | 段位 | 说明 |
 | --- | --- | --- | --- |
@@ -58,12 +58,14 @@
 | 2012 | `ECChatRoomTypeCantInvite` | 聊天 | 聊天室类型不能邀请. |
 | 2013 | `ECChatRoomMemberCountExceed` | 聊天 | 成员数量超过最大限制. |
 | 2014 | `ECChatRoomTypeInvalid` | 聊天 | 聊天室类型无效. |
+| 2015 | `ECChatContentTooLong` | 聊天 | 聊天内容过长. |
+| 2016 | `ECChatTooFrequent` | 聊天 | 聊天发言过于频繁. |
 
 ## 4. HTTP 服务错误码
 
 ### 4.1 login
 
-来源: `app/login/internal/base/errs/errcode.go`, 共 7 项。
+来源: `app/login/internal/base/errs/errcode.go`, 共 8 项。
 
 | 值 | 名称 | 说明 | 消息 |
 | --- | --- | --- | --- |
@@ -74,15 +76,17 @@
 | 4 | `ErrCodeCharacterCountLimited` | 角色数量达到上限 | character count limited |
 | 5 | `ErrCodeServerCharacterCountLimited` | 服务器角色数量达到上限 | server character count limited |
 | 6 | `ErrCodeCharacterNotExist` | 角色不存在 | character not exist |
+| 7 | `ErrCodeTooManyRequests` | 请求过于频繁 | too many requests |
 
 ### 4.2 platform
 
-来源: `app/platform/internal/base/errs/errcode.go`, 共 2 项。
+来源: `app/platform/internal/base/errs/errcode.go`, 共 3 项。
 
 | 值 | 名称 | 说明 | 消息 |
 | --- | --- | --- | --- |
 | 0 | `ErrCodeOK` | OK | OK |
 | 1 | `ErrCodeInternalError` | 服务器内部错误 | internal error |
+| 2 | `ErrCodeTooManyRequests` | 请求过于频繁 | too many requests |
 
 ## 5. 门禁机制
 

@@ -49,6 +49,8 @@ const (
 	ErrCode_ECChatRoomTypeCantInvite        ErrCode = 2012 // 聊天室类型不能邀请.
 	ErrCode_ECChatRoomMemberCountExceed     ErrCode = 2013 // 成员数量超过最大限制.
 	ErrCode_ECChatRoomTypeInvalid           ErrCode = 2014 // 聊天室类型无效.
+	ErrCode_ECChatContentTooLong            ErrCode = 2015 // 聊天内容过长.
+	ErrCode_ECChatTooFrequent               ErrCode = 2016 // 聊天发言过于频繁.
 )
 
 // Enum value maps for ErrCode.
@@ -76,6 +78,8 @@ var (
 		2012: "ECChatRoomTypeCantInvite",
 		2013: "ECChatRoomMemberCountExceed",
 		2014: "ECChatRoomTypeInvalid",
+		2015: "ECChatContentTooLong",
+		2016: "ECChatTooFrequent",
 	}
 	ErrCode_value = map[string]int32{
 		"ECSuccess":                       0,
@@ -100,6 +104,8 @@ var (
 		"ECChatRoomTypeCantInvite":        2012,
 		"ECChatRoomMemberCountExceed":     2013,
 		"ECChatRoomTypeInvalid":           2014,
+		"ECChatContentTooLong":            2015,
+		"ECChatTooFrequent":               2016,
 	}
 )
 
@@ -134,7 +140,7 @@ var File_common_error_proto protoreflect.FileDescriptor
 
 const file_common_error_proto_rawDesc = "" +
 	"\n" +
-	"\x12common/error.proto\x12\x06common*\xed\x04\n" +
+	"\x12common/error.proto\x12\x06common*\xa0\x05\n" +
 	"\aErrCode\x12\r\n" +
 	"\tECSuccess\x10\x00\x12\x13\n" +
 	"\x0fECInternalError\x10\x01\x12\x13\n" +
@@ -157,7 +163,9 @@ const file_common_error_proto_rawDesc = "" +
 	"\x16ECChatRoomNoPriviledge\x10\xdb\x0f\x12\x1d\n" +
 	"\x18ECChatRoomTypeCantInvite\x10\xdc\x0f\x12 \n" +
 	"\x1bECChatRoomMemberCountExceed\x10\xdd\x0f\x12\x1a\n" +
-	"\x15ECChatRoomTypeInvalid\x10\xde\x0fB>Z<github.com/godyy/ggs/internal/infra/actor/protocol/pb/commonb\x06proto3"
+	"\x15ECChatRoomTypeInvalid\x10\xde\x0f\x12\x19\n" +
+	"\x14ECChatContentTooLong\x10\xdf\x0f\x12\x16\n" +
+	"\x11ECChatTooFrequent\x10\xe0\x0fB>Z<github.com/godyy/ggs/internal/infra/actor/protocol/pb/commonb\x06proto3"
 
 var (
 	file_common_error_proto_rawDescOnce sync.Once

@@ -12,6 +12,21 @@ HttpPort = 8888
 # 是否开启pprof
 EnablePProf = true
 
+# 安全配置
+[Security]
+EnableJtiReplayProtection = true  # 登录令牌 jti 防重放, 同一 token 只能使用一次
+
+# 连接配置
+[Conn]
+MaxConnections = 10000    # 全局最大连接数, <=0 表示不限制
+MaxConnsPerIP = 50        # 单 IP 最大连接数, <=0 表示不限制
+
+# 单连接消息频率限制(令牌桶)
+[MsgRateLimit]
+Enable = true
+Rate = 20.0    # 每秒允许的消息数
+Burst = 50     # 突发大小
+
 # 集群配置（严格匹配结构体字段名）
 [Cluster]
 Port = 20002 # 集群端口

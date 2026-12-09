@@ -27,10 +27,12 @@ func (ec ErrCode) Msg() string {
 const (
 	ErrCodeOK            = ErrCode(0) // OK
 	ErrCodeInternalError = ErrCode(1) // 服务器内部错误
+	ErrCodeTooManyRequests = ErrCode(2) // 请求过于频繁
 )
 
 // ErrCodeStrings 错误码字符串映射
 var errCodeStrings = map[ErrCode]string{
-	ErrCodeOK:            "OK",
-	ErrCodeInternalError: "internal error",
+	ErrCodeOK:              "OK",
+	ErrCodeInternalError:   "internal error",
+	ErrCodeTooManyRequests: "too many requests",
 }

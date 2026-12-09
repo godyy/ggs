@@ -31,7 +31,8 @@ type appImpl struct {
 	redisClient redis.Client // redis 客户端
 
 	// 对接 c 端
-	listener net.Listener
+	listener    net.Listener
+	connLimiter *connLimiter // 连接限流器
 
 	// cluster.
 	cluster *cluster.Service

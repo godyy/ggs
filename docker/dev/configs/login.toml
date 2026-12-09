@@ -7,6 +7,12 @@ AuthKeyPath = "./configs/secret_key/auth_pub.pem"
 # 令牌签名密钥文件路径
 SignKeyPath = "./configs/secret_key/auth_priv.pem"
 
+# HTTP 限流配置(按 IP 维度)
+[RateLimit]
+Enable = true
+Rate = 10.0   # 每秒允许的请求数
+Burst = 20    # 突发大小
+
 # 数据库配置
 [DB]
 
