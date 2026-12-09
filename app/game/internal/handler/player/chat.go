@@ -86,7 +86,8 @@ func handleChatRoomInvite(ctx *actor.Context, req *pbc2s.ChatRoomInviteReq) erro
 // handleChatHistory 处理获取聊天历史请求.
 func handleChatHistory(ctx *actor.Context, req *pbc2s.ChatHistoryReq) error {
 	p := actor.CtxActor[*actors.Player](ctx)
-	if err := actor.SugarContext(ctx).AsyncRPCWithTimeout(systems.Chat.MgrUID(p.ServerID()), &pbs2s.ChatHistoryReq{
+	// 世界频道路由到世界聊天管理 Actor, 其余路由到本区服 ChatMgr.
+	if err := actor.SugarContext(ctx).AsyncRPCWithTimeout(systems.Chat.HistoryMgrUID(p.ServerID(), req.RoomId), &pbs2s.ChatHistoryReq{
 		MemberId:  p.ID(),
 		RoomId:    req.RoomId,
 		LastMsgId: req.LastMsgId,

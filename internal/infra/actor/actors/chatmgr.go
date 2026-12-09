@@ -17,6 +17,8 @@ type ChatMgr struct {
 	CachedRooms  *lru.LRU[int64, *chat.Room] // 已缓存的房间数据.
 	DirtyRooms   map[int64]*chat.Room        // 脏数据的房间.
 	DirtyTimerId actor.TimerId               // 脏数据定时器ID.
+
+	WorldRegTimerId actor.TimerId // 世界聊天参与服注册重试定时器ID.
 }
 
 // NewChatMgr 构造聊天管理Actor.

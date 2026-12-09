@@ -16,6 +16,7 @@
 | `app/game` | 运行时 | 承载游戏核心业务 Actor（`Server` / `Player`），将项目 Actor 定义装配到 `ggskit/infra/actor.Service` |
 | `app/login` | HTTP | 角色列表 / 创建 / 登录与登录 token 签发；使用 Redis / Mongo / actor registry / `ServerStore`，但不加入集群 |
 | `app/platform` | HTTP | 平台业务，实现创建服务元数据并预注册固定 `Server` Actor，提供逻辑服归属写入（`/server/set-host`）与物理服合服搬迁（`/server/migrate-host`），以及 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`） |
+| `app/world` | 全局单例 | 承载跨服全局业务：中心化 `WorldChatMgr` Actor（类别 `world_chat_mgr`）实现世界频道发送 / 广播 / 历史，数据落 world 私有库（`world`），经固定节点路由参与集群 |
 | `app/client` | CLI | 本地客户端 / 机器人工具，支持多级自动补全与 protobuf JSON 输入；`client` 模式内置 `burst` 连续发送压测命令，`robot` 模式提供机器人池压测与基准报告 |
 
 ---
@@ -44,6 +45,7 @@ app/
 ├── game/            # 游戏运行时
 ├── login/           # HTTP 登录 / 角色服务
 ├── platform/        # HTTP 平台服务
+├── world/           # 全局单例服务（跨服业务，如世界聊天）
 └── client/          # 本地客户端 / 机器人
 internal/
 ├── base/            # 项目常量、生命周期、logger、packet、nodeutil
@@ -108,6 +110,7 @@ go run ./app/platform
 go run ./app/login
 go run ./app/game -env-server-id=1
 go run ./app/agent -env-server-id=1
+go run ./app/world -env-server-id=1
 make run_client
 ```
 
@@ -115,7 +118,8 @@ make run_client
 
 - 通过 `-config-path` 指定 TOML 配置。
 - `agent` 与 `game` 要求 `-env-server-id`。
-- `game` 派生 DB 名：`game_<serverId>`。
+- `world` 为全局单例，要求 `-env-server-id=1`（须等于 `consts.WorldServerID`，否则构造期 fail-fast），gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`）。
+- `game` 派生 DB 名：`game_<serverId>`；`world` 私有 DB 名：`world`。
 - `game` 的 gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`），版本库名为 `gdconf_<version>`。
 
 ---

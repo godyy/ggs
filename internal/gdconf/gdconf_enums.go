@@ -26,4 +26,5 @@ type ChatRoomType int32
 const (
 	ChatRoomTypeServer = ChatRoomType(1) // 服务器聊天室
 	ChatRoomTypeGroup  = ChatRoomType(2) // 群组聊天室
+	ChatRoomTypeWorld  = ChatRoomType(3) // 世界聊天室
 )

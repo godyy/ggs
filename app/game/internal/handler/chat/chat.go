@@ -110,3 +110,9 @@ func onLoadRoom2GetHistory(resp systems.ChatRoomLoadResp) {
 		Msgs:   systems.Chat.PackPBHistorys(systems.Chat.GetRoomHistory(resp.Room, lastMsgId)),
 	})
 }
+
+// handleWorldChatMsgNtf 处理世界聊天消息下发, 本地广播到全部在线玩家.
+func handleWorldChatMsgNtf(ctx *actor.Context, req *pbs2s.WorldChatMsgNtf) bool {
+	systems.Chat.OnWorldChatMsg(req.RoomId, req.Msg)
+	return true
+}

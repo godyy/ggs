@@ -51,6 +51,12 @@
   - 提供逻辑服归属写入(`/server/set-host`)与物理服合服搬迁(`/server/migrate-host`)。
   - 提供 gdconf 版本发现（`/gdconf/versions`）与热加载入口（`/server/reload-gdconf`）。
 
+- `app/world`
+  - 全局单例服务(节点类别 `world`, 节点名由 `WorldServerID` 推导, 见 §3.1)。
+  - 承载跨服全局业务, 目前实现世界聊天: 中心化 `WorldChatMgr` Actor(类别 `world_chat_mgr`)、世界聊天室单例、世界频道发送/广播/历史。
+  - 世界聊天室数据落 world 私有库(`consts.WorldDBName` = `world`)的 `chatrooms` 集合, 与 game 的 `game_<逻辑服ID>` 解耦。
+  - 与 game 同属 cluster, 经固定节点路由(`CategoryWorldChatMgr -> world/<WorldServerID>`)。
+
 - `app/client`
   - 本地客户端 / 机器人工具。
   - 交互式 CLI 基于 `github.com/chzyer/readline`，支持多级自动补全（命令/参数）。
@@ -139,7 +145,7 @@ NodeID   = category/nodeName
 
 规则：
 
-- 服务器节点(fixed 类别`game` / `agent` / `login` 等)的 `NodeName` 必须且只能由 `ServerId` 推导。
+- 服务器节点(fixed 类别`game` / `agent` / `login` / `world` 等)的 `NodeName` 必须且只能由 `ServerId` 推导。
 - worker 节点(`game-worker`)的 `NodeName` 为 `workerID`，其 `ServerId` 承载所属物理服(hostId)。
 - 不要重新引入手工配置服务器节点的 `NodeName`。
 - 节点构造优先使用 `internal/base/nodeutil`：
@@ -168,6 +174,7 @@ NodeID   = category/nodeName
 - `app/login/internal/handlers/character.go`：角色创建后写入玩家归属。
 - `app/game/internal/app/actor.go`：fallback 路由时从 `ServerStore` 读取玩家归属。
 - `app/platform/internal/app/actor.go`：构造 registry，用于预注册固定 `Server` Actor。
+- `app/world/internal/app/actor.go`：构造 registry / router，注册固定节点 `WorldChatMgr` Actor。
 
 ### 3.3 Actor 路由优先级
 
@@ -263,6 +270,14 @@ NodeID   = category/nodeName
 
 `Server` Actor 是固定节点 Actor，其归属由 server ID 直接推导，不依赖 `ServerStore`。
 
+### 4.3 跨服聊天链路
+
+1. `game` 启动后, 本节点 `ChatMgr` 定期向 `world` 的 `WorldChatMgr` 发送 `WorldChatRegisterReq` 注册参与服清单(集群无节点枚举 API, 故由各参与服主动注册; `game` 停机时 Cast `WorldChatUnregisterNtf` 注销)。
+2. 客户端在世界频道发消息, `game` 侧 `Player` 将 `SendChatMsgReq` 经固定节点路由(`CategoryWorldChatMgr -> world/<WorldServerID>`)转发给 `WorldChatMgr`。
+3. `WorldChatMgr` 落库 world 私有库(`consts.WorldDBName` 的 `chatrooms` 集合), 并向所有已注册参与服的 `ChatMgr` Cast `WorldChatMsgNtf`。
+4. 各 `game` 收到 `WorldChatMsgNtf` 后本地广播给本节点全部在线玩家(`Broadcast.Send2AllOnlinePlayers`)。
+5. 拉取历史时, `Player` 将 `ChatHistoryReq` 路由到 `WorldChatMgr`(世界频道) 或本区服 `ChatMgr`(其它频道), 由 `ChatMgr` 统一返回。
+
 ---
 
 ## 5. 常见改动落点
@@ -300,6 +315,7 @@ make protos
 - 服务接线：
   - `app/game/internal/app/cluster.go`
   - `app/agent/internal/app/cluster.go`
+  - `app/world/internal/app/cluster.go`
 
 - 通用 cluster 内核：改 `ggskit`，不要在本仓库本地化实现。
 - S2S 握手协议版本：在 `startCluster` 中由 `consts.ProtocolVersion` 注入 `Core.Handshake.Version`
@@ -391,6 +407,17 @@ make gen_gdconf ver=<版本>
 - game 路由：`internal/infra/actor/component.go` 的 `getActorNodeGroup` / `resolveHost`。
 
 变更映射来源时，写入路径与各读取路径（login token / agent 选点 / game 路由）必须一起更新。
+
+### 5.13 新增 / 修改跨服玩法（world 服务）
+
+- 服务骨架：`app/world`（`main.go` + `internal/app` 接线；全局单例，`NodeName` 由 `ServerID` 推导）。
+- 中心化 Actor：`internal/infra/actor/actors/worldchatmgr.go`（`CategoryWorldChatMgr`，固定节点路由到 `world/<WorldServerID>`）。
+- 服务内 handler / 编排：`app/world/internal/handler` / `app/world/internal/systems`。
+- 参与服侧接入：`game` 侧 `systems.Chat` 路由 + handler（世界频道发送 / 历史 / 消息广播）。
+- 跨服协议：`internal/infra/actor/protocol/protos/s2s`（C2S 玩家可见消息仍在 `c2s`）；改协议后执行 `make protos`。
+- 数据落库：world 私有库（`consts.WorldDBName`），与 `game_<逻辑服ID>` 解耦。
+
+跨服扇出没有集群级节点枚举 API，统一走「参与服主动注册清单」（见 §4.3）。
 
 ---
 
@@ -508,7 +535,9 @@ func GetLevelOfItems(level int32) []*Item {
 
 - `-config-path` 指定 TOML 配置。
 - `agent` 和 `game` 要求 `env-server-id`。
+- `world` 为全局单例，要求 `-env-server-id=1`（必须等于 `consts.WorldServerID`，否则构造期 fail-fast），gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`）。
 - `game` 派生 DB 名：`game_<serverId>`。
+- `world` 私有 DB 名：`world`（`consts.WorldDBName`）。
 - `game` 的 gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`），版本库名为 `gdconf_<version>`（前缀见 `consts.GdConfDBPrefix`，由 `gdconfutils.DBName` 拼装）。
 - `game` 的 `[Actor] SlowRequestThreshold` 控制慢请求日志阈值（`<=0` 关闭，见 §5.11）。
 - registry / `ServerStore` 复用服务现有 Redis client，不新增重复客户端或配置源。
@@ -565,6 +594,7 @@ go run ./app/platform
 go run ./app/login
 go run ./app/game -env-server-id=1
 go run ./app/agent -env-server-id=1
+go run ./app/world -env-server-id=1
 make run_client
 ```
 

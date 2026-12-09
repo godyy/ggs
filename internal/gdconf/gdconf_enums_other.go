@@ -25,6 +25,7 @@ func (e ItemSubType) String() string {
 var chatRoomTypeStrings = map[ChatRoomType]string{
 	ChatRoomTypeServer: "Server",
 	ChatRoomTypeGroup:  "Group",
+	ChatRoomTypeWorld:  "World",
 }
 
 func (e ChatRoomType) String() string {

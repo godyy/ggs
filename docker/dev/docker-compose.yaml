@@ -257,6 +257,27 @@ services:
     networks:
       - ggs_network
 
+  # 世界服务(全局单例): 承载世界聊天等跨服全局业务
+  world:
+    image: ${GGS_IMAGE_PREFIX:-ggs}/world:${GGS_IMAGE_TAG:-dev}
+    container_name: ggs_world
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      etcd:
+        condition: service_healthy
+    command: ["-env-server-id", "${GGS_WORLD_SERVER_ID:-1}", "-env-gdconf-version", *gdconf-version]
+    ports:
+      - "${GGS_WORLD_CLUSTER_PORT:-22005}:20003"
+      - "${GGS_WORLD_MONITOR_PORT:-22095}:8888"
+    volumes:
+      - ./configs/world.toml:/app/configs/config.toml:ro
+    networks:
+      - ggs_network
+
   # 网关服务
   agent:
     image: ${GGS_IMAGE_PREFIX:-ggs}/agent:${GGS_IMAGE_TAG:-dev}

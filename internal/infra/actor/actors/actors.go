@@ -64,6 +64,13 @@ var mailboxParamsByCategory = map[actor.Category]mailboxParams{
 		MailboxWaterLevel:      0.5,
 		MailboxResetWaterLevel: 0.25,
 	},
+	// 世界聊天管理为全局单例, 汇聚全部参与服的注册/注销与消息, 信箱容量与 ChatMgr 对齐.
+	actor.CategoryWorldChatMgr: {
+		PriMessageBoxSize:      5000,
+		MessageBoxSize:         5000,
+		MailboxWaterLevel:      0.5,
+		MailboxResetWaterLevel: 0.25,
+	},
 }
 
 // getMailboxParams 获取指定类别的信箱参数; 未配置视为接线错误, 启动期直接 panic.

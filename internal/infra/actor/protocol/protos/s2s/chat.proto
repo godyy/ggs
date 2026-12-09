@@ -60,3 +60,21 @@ message ChatHistoryResp {
   int64 roomId = 1;                 // 聊天室ID.
   repeated common.ChatMsg msgs = 2; // 聊天消息列表.
 }
+
+// 世界聊天: game 侧 ChatMgr 注册参与服到 WorldChatMgr.
+message WorldChatRegisterReq {
+  int64 serverId =
+      1; // 参与世界聊天的逻辑服ID(同时是 game 固定节点名与 ChatMgr Actor ID).
+}
+
+// 世界聊天: game 侧 ChatMgr 从 WorldChatMgr 注销参与服.
+message WorldChatUnregisterNtf {
+  int64 serverId = 1; // 逻辑服ID.
+}
+
+// 世界聊天: WorldChatMgr 将世界消息下发到各参与服, 由 game
+// 侧本地广播到在线玩家.
+message WorldChatMsgNtf {
+  int64 roomId = 1;       // 世界聊天室ID.
+  common.ChatMsg msg = 2; // 世界消息.
+}

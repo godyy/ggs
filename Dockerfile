@@ -16,7 +16,7 @@ COPY . .
 RUN --mount=type=cache,target=/root/.cache/go-build \
 	set -eux; \
 	mkdir -p /out; \
-	for app in agent game login platform; do \
+	for app in agent game login platform world; do \
 		test -f "/src/app/${app}/configs/${APP_ENV}.toml"; \
 		mkdir -p "/out/configs/${app}"; \
 		go build \
@@ -88,3 +88,15 @@ RUN chown -R app:app /app
 USER app:app
 
 ENTRYPOINT ["./platform", "-config-path", "./configs/config.toml"]
+
+FROM runtime-base AS world
+
+COPY --from=builder /out/world /app/world
+COPY --from=builder /out/configs/world/config.toml /app/configs/config.toml
+WORKDIR /app
+
+RUN chown -R app:app /app
+
+USER app:app
+
+ENTRYPOINT ["./world", "-config-path", "./configs/config.toml"]

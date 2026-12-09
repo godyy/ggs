@@ -1,4 +1,4 @@
-.PHONY: all protos check-proto-compat gen-errcode check-errcode secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform gen_gdconf test-integration docker docker-agent docker-game docker-login docker-platform
+.PHONY: all protos check-proto-compat gen-errcode check-errcode secret_key run_client run_robot bench-verify bench-update-baseline run_game run_game_worker run_agent run_login run_platform run_world gen_gdconf test-integration docker docker-agent docker-game docker-login docker-platform docker-world
 
 protos:
 	cd internal/infra/actor/protocol && make protos
@@ -159,7 +159,14 @@ run_platform:
 		-config-path "$(config_path)" \
 		-env-server-id "$(server_id)"
 
-docker_services := agent game login platform
+run_world: config_path := ./app/world/configs/dev.toml
+run_world: server_id := 1
+run_world:
+	go run github.com/godyy/ggs/app/world \
+		-config-path "$(config_path)" \
+		-env-server-id "$(server_id)"
+
+docker_services := agent game login platform world
 docker_image_prefix ?= ggs
 docker_tag ?= dev
 docker_file ?= ./Dockerfile
@@ -167,7 +174,7 @@ docker_env ?= dev
 
 docker: $(addprefix docker-,$(docker_services))
 
-docker-agent docker-game docker-login docker-platform:
+docker-agent docker-game docker-login docker-platform docker-world:
 	DOCKER_BUILDKIT=1 docker build \
 		-f "$(docker_file)" \
 		--build-arg APP_ENV="$(docker_env)" \

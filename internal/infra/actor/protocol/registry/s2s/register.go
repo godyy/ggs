@@ -27,4 +27,7 @@ func init() {
 	register((*s2s.ReloadGDConfReq)(nil))
 	register((*s2s.ReloadGDConfResp)(nil))
 	register((*s2s.SendChatMsgReq)(nil))
+	register((*s2s.WorldChatMsgNtf)(nil))
+	register((*s2s.WorldChatRegisterReq)(nil))
+	register((*s2s.WorldChatUnregisterNtf)(nil))
 }

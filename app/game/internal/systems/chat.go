@@ -10,6 +10,7 @@ import (
 	"github.com/godyy/gactor"
 	"github.com/godyy/ggs/app/game/internal/app"
 	"github.com/godyy/ggs/app/game/internal/base/cbctxkey"
+	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/actors"
@@ -24,6 +25,12 @@ import (
 	"github.com/godyy/ggskit/infra/mongobd"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+)
+
+// 世界聊天参与服注册相关参数.
+const (
+	worldChatRegisterDelay         = 2 * time.Second // 启动后延迟注册, 避开 Actor 启动过程.
+	worldChatRegisterRetryInterval = 5 * time.Second // 注册失败重试间隔.
 )
 
 type chatModule struct {
@@ -50,6 +57,8 @@ func (m *chatModule) OnActorStart(mgr *actors.ChatMgr) error {
 	if err := m.loadOrCreateServerRoom(mgr); err != nil {
 		return err
 	}
+	// 延迟注册世界聊天参与服, 避免在 Actor 启动过程中直接发起 RPC.
+	mgr.WorldRegTimerId = mgr.StartTimer(worldChatRegisterDelay, false, m.onWorldChatRegisterTimer, nil)
 	return nil
 }
 
@@ -57,6 +66,10 @@ func (m *chatModule) OnActorStart(mgr *actors.ChatMgr) error {
 func (m *chatModule) OnActorStop(mgr *actors.ChatMgr) {
 	if err := m.saveDirtyRooms(mgr); err != nil {
 		mgr.Log().Errorf("[chatModule] save dirty rooms failed, err: %v", err)
+	}
+	// 注销世界聊天参与服(best-effort).
+	if err := mgr.Cast(m.WorldMgrUID(), &pbs2s.WorldChatUnregisterNtf{ServerId: mgr.ActorUID().ID}); err != nil {
+		mgr.Log().Errorf("[chatModule] unregister world chat failed, err: %v", err)
 	}
 }
 
@@ -66,6 +79,65 @@ func (m *chatModule) MgrUID(serverID int64) actor.ActorUID {
 		Category: actor.CategoryChatMgr.ActorCategory(),
 		ID:       serverID,
 	}
+}
+
+// WorldMgrUID 获取世界聊天管理 Actor ID.
+func (m *chatModule) WorldMgrUID() actor.ActorUID {
+	return actor.ActorUID{
+		Category: actor.CategoryWorldChatMgr.ActorCategory(),
+		ID:       consts.WorldServerID,
+	}
+}
+
+// HistoryMgrUID 获取聊天历史请求的目标 Actor; 世界频道路由到 WorldChatMgr, 其余路由到本区服 ChatMgr.
+func (m *chatModule) HistoryMgrUID(serverID int64, roomId int64) actor.ActorUID {
+	if roomId == consts.WorldChatRoomID {
+		return m.WorldMgrUID()
+	}
+	return m.MgrUID(serverID)
+}
+
+// onWorldChatRegisterTimer 世界聊天参与服注册定时器回调.
+func (m *chatModule) onWorldChatRegisterTimer(args gactor.ActorTimerArgs) {
+	mgr := actor.ToActor[*actors.ChatMgr](args.Actor)
+	mgr.WorldRegTimerId = gactor.TimerIdNone
+	m.registerWorldChat(mgr)
+}
+
+// registerWorldChat 向世界聊天管理注册本区服.
+func (m *chatModule) registerWorldChat(mgr *actors.ChatMgr) {
+	if err := mgr.AsyncRPCWithTimeout(m.WorldMgrUID(), &pbs2s.WorldChatRegisterReq{
+		ServerId: mgr.ActorUID().ID,
+	}, m.onAsyncWorldChatRegister, nil, 5*time.Second); err != nil {
+		mgr.Log().Errorf("[chatModule] register world chat failed, err: %v", err)
+		m.scheduleWorldChatRegister(mgr)
+	}
+}
+
+// onAsyncWorldChatRegister 世界聊天参与服注册回调.
+func (m *chatModule) onAsyncWorldChatRegister(resp actor.ActorRPCResp) {
+	mgr := actor.ToActor[*actors.ChatMgr](resp.Actor)
+	result := actor.NewRPCResult(resp.Reply, resp.Err)
+	if result.Success() {
+		return
+	}
+	mgr.Log().Errorf("[chatModule] register world chat failed, err: %v", result.Err())
+	m.scheduleWorldChatRegister(mgr)
+}
+
+// scheduleWorldChatRegister 安排世界聊天参与服注册重试.
+func (m *chatModule) scheduleWorldChatRegister(mgr *actors.ChatMgr) {
+	if mgr.WorldRegTimerId == gactor.TimerIdNone {
+		mgr.WorldRegTimerId = mgr.StartTimer(worldChatRegisterRetryInterval, false, m.onWorldChatRegisterTimer, nil)
+	}
+}
+
+// OnWorldChatMsg 处理世界聊天消息, 本地广播到全部在线玩家.
+func (m *chatModule) OnWorldChatMsg(roomId int64, msg *pbcommon.ChatMsg) {
+	Broadcast.Send2AllOnlinePlayers(&pbc2s.ChatMsgPush{
+		RoomId: roomId,
+		Msg:    msg,
+	})
 }
 
 // loadOrCreateServerRoom 加载或创建服务器聊天室.
@@ -316,7 +388,12 @@ func (m *chatModule) forwardMsg(room *chat.Room, record *chat.MessageRecord) {
 
 // PlayerSendMsg 玩家发送聊天消息.
 func (m *chatModule) PlayerSendMsg(p *actors.Player, roomId int64, content string, cb func(p *actors.Player, err error)) {
-	if err := p.AsyncRPCWithTimeout(m.MgrUID(p.ServerID()), &pbs2s.SendChatMsgReq{
+	// 世界频道转发到世界聊天管理 Actor, 其余转发到本区服 ChatMgr.
+	target := m.MgrUID(p.ServerID())
+	if roomId == consts.WorldChatRoomID {
+		target = m.WorldMgrUID()
+	}
+	if err := p.AsyncRPCWithTimeout(target, &pbs2s.SendChatMsgReq{
 		RoomId:   roomId,
 		SenderId: p.ID(),
 		Content:  content,

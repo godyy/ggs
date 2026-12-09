@@ -507,6 +507,150 @@ func (x *ChatHistoryResp) GetMsgs() []*common.ChatMsg {
 	return nil
 }
 
+// 世界聊天: game 侧 ChatMgr 注册参与服到 WorldChatMgr.
+type WorldChatRegisterReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ServerId      int64                  `protobuf:"varint,1,opt,name=serverId,proto3" json:"serverId,omitempty"` // 参与世界聊天的逻辑服ID(同时是 game 固定节点名与 ChatMgr Actor ID).
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorldChatRegisterReq) Reset() {
+	*x = WorldChatRegisterReq{}
+	mi := &file_s2s_chat_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorldChatRegisterReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorldChatRegisterReq) ProtoMessage() {}
+
+func (x *WorldChatRegisterReq) ProtoReflect() protoreflect.Message {
+	mi := &file_s2s_chat_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorldChatRegisterReq.ProtoReflect.Descriptor instead.
+func (*WorldChatRegisterReq) Descriptor() ([]byte, []int) {
+	return file_s2s_chat_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *WorldChatRegisterReq) GetServerId() int64 {
+	if x != nil {
+		return x.ServerId
+	}
+	return 0
+}
+
+// 世界聊天: game 侧 ChatMgr 从 WorldChatMgr 注销参与服.
+type WorldChatUnregisterNtf struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ServerId      int64                  `protobuf:"varint,1,opt,name=serverId,proto3" json:"serverId,omitempty"` // 逻辑服ID.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorldChatUnregisterNtf) Reset() {
+	*x = WorldChatUnregisterNtf{}
+	mi := &file_s2s_chat_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorldChatUnregisterNtf) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorldChatUnregisterNtf) ProtoMessage() {}
+
+func (x *WorldChatUnregisterNtf) ProtoReflect() protoreflect.Message {
+	mi := &file_s2s_chat_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorldChatUnregisterNtf.ProtoReflect.Descriptor instead.
+func (*WorldChatUnregisterNtf) Descriptor() ([]byte, []int) {
+	return file_s2s_chat_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *WorldChatUnregisterNtf) GetServerId() int64 {
+	if x != nil {
+		return x.ServerId
+	}
+	return 0
+}
+
+// 世界聊天: WorldChatMgr 将世界消息下发到各参与服, 由 game
+// 侧本地广播到在线玩家.
+type WorldChatMsgNtf struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RoomId        int64                  `protobuf:"varint,1,opt,name=roomId,proto3" json:"roomId,omitempty"` // 世界聊天室ID.
+	Msg           *common.ChatMsg        `protobuf:"bytes,2,opt,name=msg,proto3" json:"msg,omitempty"`        // 世界消息.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorldChatMsgNtf) Reset() {
+	*x = WorldChatMsgNtf{}
+	mi := &file_s2s_chat_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorldChatMsgNtf) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorldChatMsgNtf) ProtoMessage() {}
+
+func (x *WorldChatMsgNtf) ProtoReflect() protoreflect.Message {
+	mi := &file_s2s_chat_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorldChatMsgNtf.ProtoReflect.Descriptor instead.
+func (*WorldChatMsgNtf) Descriptor() ([]byte, []int) {
+	return file_s2s_chat_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *WorldChatMsgNtf) GetRoomId() int64 {
+	if x != nil {
+		return x.RoomId
+	}
+	return 0
+}
+
+func (x *WorldChatMsgNtf) GetMsg() *common.ChatMsg {
+	if x != nil {
+		return x.Msg
+	}
+	return nil
+}
+
 var File_s2s_chat_proto protoreflect.FileDescriptor
 
 const file_s2s_chat_proto_rawDesc = "" +
@@ -539,7 +683,14 @@ const file_s2s_chat_proto_rawDesc = "" +
 	"\tlastMsgId\x18\x03 \x01(\x03R\tlastMsgId\"N\n" +
 	"\x0fChatHistoryResp\x12\x16\n" +
 	"\x06roomId\x18\x01 \x01(\x03R\x06roomId\x12#\n" +
-	"\x04msgs\x18\x02 \x03(\v2\x0f.common.ChatMsgR\x04msgsB;Z9github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2sb\x06proto3"
+	"\x04msgs\x18\x02 \x03(\v2\x0f.common.ChatMsgR\x04msgs\"2\n" +
+	"\x14WorldChatRegisterReq\x12\x1a\n" +
+	"\bserverId\x18\x01 \x01(\x03R\bserverId\"4\n" +
+	"\x16WorldChatUnregisterNtf\x12\x1a\n" +
+	"\bserverId\x18\x01 \x01(\x03R\bserverId\"L\n" +
+	"\x0fWorldChatMsgNtf\x12\x16\n" +
+	"\x06roomId\x18\x01 \x01(\x03R\x06roomId\x12!\n" +
+	"\x03msg\x18\x02 \x01(\v2\x0f.common.ChatMsgR\x03msgB;Z9github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2sb\x06proto3"
 
 var (
 	file_s2s_chat_proto_rawDescOnce sync.Once
@@ -553,7 +704,7 @@ func file_s2s_chat_proto_rawDescGZIP() []byte {
 	return file_s2s_chat_proto_rawDescData
 }
 
-var file_s2s_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_s2s_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_s2s_chat_proto_goTypes = []any{
 	(*SendChatMsgReq)(nil),         // 0: s2s.SendChatMsgReq
 	(*CreateGroupChatRoomReq)(nil), // 1: s2s.CreateGroupChatRoomReq
@@ -564,17 +715,21 @@ var file_s2s_chat_proto_goTypes = []any{
 	(*ChatRoomInviteReq)(nil),      // 6: s2s.ChatRoomInviteReq
 	(*ChatHistoryReq)(nil),         // 7: s2s.ChatHistoryReq
 	(*ChatHistoryResp)(nil),        // 8: s2s.ChatHistoryResp
-	(*common.ChatRoom)(nil),        // 9: common.ChatRoom
-	(*common.ChatMsg)(nil),         // 10: common.ChatMsg
+	(*WorldChatRegisterReq)(nil),   // 9: s2s.WorldChatRegisterReq
+	(*WorldChatUnregisterNtf)(nil), // 10: s2s.WorldChatUnregisterNtf
+	(*WorldChatMsgNtf)(nil),        // 11: s2s.WorldChatMsgNtf
+	(*common.ChatRoom)(nil),        // 12: common.ChatRoom
+	(*common.ChatMsg)(nil),         // 13: common.ChatMsg
 }
 var file_s2s_chat_proto_depIdxs = []int32{
-	9,  // 0: s2s.JoinChatRoomReq.room:type_name -> common.ChatRoom
-	10, // 1: s2s.ChatHistoryResp.msgs:type_name -> common.ChatMsg
-	2,  // [2:2] is the sub-list for method output_type
-	2,  // [2:2] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	12, // 0: s2s.JoinChatRoomReq.room:type_name -> common.ChatRoom
+	13, // 1: s2s.ChatHistoryResp.msgs:type_name -> common.ChatMsg
+	13, // 2: s2s.WorldChatMsgNtf.msg:type_name -> common.ChatMsg
+	3,  // [3:3] is the sub-list for method output_type
+	3,  // [3:3] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_s2s_chat_proto_init() }
@@ -588,7 +743,7 @@ func file_s2s_chat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_s2s_chat_proto_rawDesc), len(file_s2s_chat_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

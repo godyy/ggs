@@ -96,6 +96,9 @@ func getActorFixedNode(uid gactor.ActorUID) (string, bool) {
 		return cluster.MakeNodeID(consts.NodeGame, nodeutil.MakeServerNodeName(uid.ID)), true
 	case CategoryChatMgr:
 		return cluster.MakeNodeID(consts.NodeGame, nodeutil.MakeServerNodeName(uid.ID)), true
+	case CategoryWorldChatMgr:
+		// 世界聊天管理为全局单例, 固定运行在 world 节点; 节点名由 Actor ID 推导.
+		return cluster.MakeNodeID(consts.NodeWorld, nodeutil.MakeServerNodeName(uid.ID)), true
 	default:
 		return "", false
 	}
@@ -157,6 +160,8 @@ func getActorServerID(uid gactor.ActorUID, serverStore *ServerStore) (int64, boo
 		}
 		return serverID, true
 	case CategoryChatMgr:
+		return uid.ID, true
+	case CategoryWorldChatMgr:
 		return uid.ID, true
 	default:
 		return 0, false

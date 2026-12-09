@@ -713,6 +713,45 @@
           "label": "singular"
         }
       ]
+    },
+    "s2s.WorldChatMsgNtf": {
+      "pid": 758403770,
+      "fields": [
+        {
+          "number": 1,
+          "name": "roomId",
+          "type": "int64",
+          "label": "singular"
+        },
+        {
+          "number": 2,
+          "name": "msg",
+          "type": "message",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.WorldChatRegisterReq": {
+      "pid": 4066408320,
+      "fields": [
+        {
+          "number": 1,
+          "name": "serverId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
+    },
+    "s2s.WorldChatUnregisterNtf": {
+      "pid": 1736918245,
+      "fields": [
+        {
+          "number": 1,
+          "name": "serverId",
+          "type": "int64",
+          "label": "singular"
+        }
+      ]
     }
   }
 }
