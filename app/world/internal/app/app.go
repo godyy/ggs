@@ -15,7 +15,7 @@ import (
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	imongobd "github.com/godyy/ggs/internal/infra/mongobd"
-	"github.com/godyy/ggs/internal/utils/gdconfutils"
+	"github.com/godyy/ggs/internal/utils"
 	"github.com/godyy/ggskit/base/db/mongo"
 	"github.com/godyy/ggskit/base/db/redis"
 	"github.com/godyy/ggskit/base/flags"
@@ -174,7 +174,7 @@ func (a *appImpl) startMongoBD() error {
 }
 
 // currentGDConfVer 当前生效的 gdconf 版本.
-// gdconf 版本库名由 gdconfutils.DBName(version) 拼装, 更新与回滚统一为热加载.
+// gdconf 版本库名由 utils.GdConfDBName(version) 拼装, 更新与回滚统一为热加载.
 var currentGDConfVer atomic.Value // string
 
 // GDConfVersion 返回当前生效的 gdconf 版本.
@@ -191,7 +191,7 @@ func LoadGDConf(version string, tables ...string) (string, error) {
 	if version == "" {
 		version = GDConfVersion()
 	}
-	db := MongoClient().Database(gdconfutils.DBName(version), options.Database().SetReadConcern(readconcern.Majority()))
+	db := MongoClient().Database(utils.GdConfDBName(version), options.Database().SetReadConcern(readconcern.Majority()))
 
 	if len(tables) == 0 {
 		if err := gdconf.Load(db); err != nil {

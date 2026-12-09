@@ -10,7 +10,7 @@ import (
 	exportcode "github.com/godyy/gexcels/export/code"
 	exportdata "github.com/godyy/gexcels/export/data"
 	"github.com/godyy/gexcels/parse"
-	"github.com/godyy/ggs/internal/utils/gdconfutils"
+	"github.com/godyy/ggs/internal/utils"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
@@ -43,7 +43,7 @@ func main() {
 		log.Fatalf("-version is required")
 	}
 
-	mongoDB := gdconfutils.DBName(*version)
+	mongoDB := utils.GdConfDBName(*version)
 
 	mongoCliOpts := options.Client().
 		ApplyURI(*mongoURI).

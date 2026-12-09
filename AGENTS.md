@@ -106,7 +106,7 @@ app/<service>/internal
   - actor 协议专属工具（`gen_pidlock` / `gen_register`）仍在 `internal/infra/actor/protocol/tools`，不要混放。
 
 - `internal/utils`
-  - 项目共享工具，例如 Gin / HTTP helper、gdconf 版本库名拼装（`gdconfutils.DBName`）。
+  - 项目共享工具，例如 Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）。
 
 ### 2.3 `ggskit` 边界
 
@@ -355,7 +355,7 @@ internal/base/nodeutil
 
 - 代码位置：`internal/gdconf`
 - 数据源：MongoDB（game 启动时会加载）
-- 版本：配置表以 MongoDB database 为版本单位，库名由 `gdconfutils.DBName(version)` 拼装为 `gdconf_<版本>`（前缀 `consts.GdConfDBPrefix`）；导表工具与运行时共用同一拼装逻辑，各版本 database 并存。
+- 版本：配置表以 MongoDB database 为版本单位，库名由 `utils.GdConfDBName(version)` 拼装为 `gdconf_<版本>`（前缀 `consts.GdConfDBPrefix`）；导表工具与运行时共用同一拼装逻辑，各版本 database 并存。
 - 热加载：`platform` `/server/reload-gdconf` 扇出各 `Server` Actor，经 S2S `ReloadGDConfReq` 按 `version` 热加载（空则重载当前版本），更新与回滚统一；版本列表由 `/gdconf/versions` 直连 Mongo 返回。
 - 修改流程：优先修改导表源（默认 `../ggs_excels`），然后执行：
 
@@ -565,7 +565,7 @@ func GetLevelOfItems(level int32) []*Item {
 - `world` 为全局单例，要求 `-env-server-id=1`（必须等于 `consts.WorldServerID`，否则构造期 fail-fast），gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`）。
 - `game` 派生 DB 名：`game_<serverId>`。
 - `world` 私有 DB 名：`world`（`consts.WorldDBName`）。
-- `game` 的 gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`），版本库名为 `gdconf_<version>`（前缀见 `consts.GdConfDBPrefix`，由 `gdconfutils.DBName` 拼装）。
+- `game` 的 gdconf 版本经 `-env-gdconf-version` 指定（默认 `dev`），版本库名为 `gdconf_<version>`（前缀见 `consts.GdConfDBPrefix`，由 `utils.GdConfDBName` 拼装）。
 - `game` 的 `[Actor] SlowRequestThreshold` 控制慢请求日志阈值（`<=0` 关闭，见 §5.11）。
 - registry / `ServerStore` 复用服务现有 Redis client，不新增重复客户端或配置源。
 - 服务启动 / 停机流程由 `ggskit/infra/app` 编排，步骤在 `app/<service>/internal/app/app.go` 显式声明，不预先注册。
