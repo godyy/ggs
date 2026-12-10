@@ -12,9 +12,11 @@ enum ErrCode {
   ECInvalidToken = 3;            // 无效的令牌.
   ECLoginTimeout = 4;            // 登陆超时.
   ECProtocolVersionMismatch = 5; // 协议版本不匹配.
+  ECInvalidParam = 6;            // 参数非法.
 
   // 道具系统 [1000, 1999]
   ECItemNotEnough = 1000; // 道具数量不足.
+  ECItemNotExists = 1001; // 道具不存在.
 
   // 聊天系统 [2000, 2999]
   ECChatRoomNotExists = 2000;             // 聊天室不存在.

@@ -106,7 +106,7 @@ app/<service>/internal
   - actor 协议专属工具（`gen_pidlock` / `gen_register`）仍在 `internal/infra/actor/protocol/tools`，不要混放。
 
 - `internal/utils`
-  - 项目共享工具，例如节点构造（`utils.MakeServerNodeName` / `utils.NewServerNode` / `utils.NewWorkerNode`）、Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）、登录锁 key 拼装（`utils.LoginLockKey`）。令牌桶限流器位于 `internal/base/ratelimit`（`Limiter` + `IPManger`，无新依赖，供 HTTP 限流 / agent 消息频率限制复用）。
+  - 项目共享工具，例如节点构造（`utils.MakeServerNodeName` / `utils.NewServerNode` / `utils.NewWorkerNode`）、Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）、登录锁 key 拼装（`utils.LoginLockKey`）、服务端校验纯函数（`utils/validate`：`RuneLen` / `RuneLenIn` / `NotBlank` / `Visible` / `InRange`）。令牌桶限流器位于 `internal/base/ratelimit`（`Limiter` + `IPManger`，无新依赖，供 HTTP 限流 / agent 消息频率限制复用）。
 
 ### 2.3 `ggskit` 边界
 
@@ -461,6 +461,12 @@ make gen_gdconf ver=<版本>
   - `codecc2s.DecodeMessage` — `internal/infra/actor/protocol/registry/c2s/decode_fuzz_test.go`
   - `PacketReadWriterWithCryptor.ReadAndDecryptPacket` — `internal/base/net/packet_fuzz_test.go`（`net.Pipe` + mock decryptor）
   - `doParseLoginToken` — `app/agent/internal/infra/agent/login_fuzz_test.go`
+- **服务端权威校验**：在各 handler 入口对客户端输入做最小必要校验（不信任客户端字段），通用纯函数见 `internal/utils/validate`（`RuneLen` / `RuneLenIn` 按**字符数**计长度，`NotBlank` / `Visible` 拒绝空串与不可见字符，`InRange` 数值范围）：
+  - 道具：`app/game/internal/handler/player/item.go` 的 `handleUseItem` 校验数量上限（`consts.ItemUseNumMax`）与道具存在性（`gdconf.TblItem().ByID`），超限 / 不存在返回 `ECInvalidParam` / `ECItemNotExists`。
+  - 玩家名称：`handleModifyName` 校验非空 + 长度（`consts.PlayerNameMinRune` / `MaxRune`）+ 可见字符，返回 `ECInvalidParam`。
+  - 聊天室名称：`handleCreateGroupChatRoom` 校验群名长度（`consts.ChatRoomNameMaxRune`）+ 可见字符，返回 `ECInvalidParam`。
+  - 聊天内容长度按字符数（`validate.RuneLen`）而非字节数，避免中文被高估。
+  - 长度 / 数量上限常量集中放 `internal/base/consts`。
 
 ---
 

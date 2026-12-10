@@ -22,6 +22,7 @@ import (
 	pbcommon "github.com/godyy/ggs/internal/infra/actor/protocol/pb/common"
 	pbs2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2s"
 	"github.com/godyy/ggs/internal/infra/systems"
+	"github.com/godyy/ggs/internal/utils/validate"
 	"github.com/godyy/ggskit/infra/mongobd"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -388,8 +389,8 @@ func (m *chatModule) forwardMsg(room *chat.Room, record *chat.MessageRecord) {
 
 // PlayerSendMsg 玩家发送聊天消息.
 func (m *chatModule) PlayerSendMsg(p *actors.Player, roomId int64, content string, cb func(p *actors.Player, err error)) {
-	// 内容长度限制.
-	if len(content) > consts.ChatMsgMaxLen {
+	// 内容长度限制(按字符数, 避免中文被字节数高估).
+	if validate.RuneLen(content) > consts.ChatMsgMaxLen {
 		cb(p, actor.WithPbError(pbcommon.ErrCode_ECChatContentTooLong))
 		return
 	}

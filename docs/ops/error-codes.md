@@ -32,7 +32,7 @@
 
 ## 3. Actor 协议错误码(`common.ErrCode`)
 
-共 24 项。
+共 26 项。
 
 | 值 | 名称 | 段位 | 说明 |
 | --- | --- | --- | --- |
@@ -42,7 +42,9 @@
 | 3 | `ECInvalidToken` | 通用 | 无效的令牌. |
 | 4 | `ECLoginTimeout` | 通用 | 登陆超时. |
 | 5 | `ECProtocolVersionMismatch` | 通用 | 协议版本不匹配. |
+| 6 | `ECInvalidParam` | 通用 | 参数非法. |
 | 1000 | `ECItemNotEnough` | 道具 | 道具数量不足. |
+| 1001 | `ECItemNotExists` | 道具 | 道具不存在. |
 | 2000 | `ECChatRoomNotExists` | 聊天 | 聊天室不存在. |
 | 2001 | `ECChatRoomMemberIsSelf` | 聊天 | 成员是自己. |
 | 2002 | `ECChatRoomMemberEmpty` | 聊天 | 成员列表为空. |

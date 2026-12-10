@@ -31,8 +31,10 @@ const (
 	ErrCode_ECInvalidToken            ErrCode = 3 // 无效的令牌.
 	ErrCode_ECLoginTimeout            ErrCode = 4 // 登陆超时.
 	ErrCode_ECProtocolVersionMismatch ErrCode = 5 // 协议版本不匹配.
+	ErrCode_ECInvalidParam            ErrCode = 6 // 参数非法.
 	// 道具系统 [1000, 1999]
 	ErrCode_ECItemNotEnough ErrCode = 1000 // 道具数量不足.
+	ErrCode_ECItemNotExists ErrCode = 1001 // 道具不存在.
 	// 聊天系统 [2000, 2999]
 	ErrCode_ECChatRoomNotExists             ErrCode = 2000 // 聊天室不存在.
 	ErrCode_ECChatRoomMemberIsSelf          ErrCode = 2001 // 成员是自己.
@@ -62,7 +64,9 @@ var (
 		3:    "ECInvalidToken",
 		4:    "ECLoginTimeout",
 		5:    "ECProtocolVersionMismatch",
+		6:    "ECInvalidParam",
 		1000: "ECItemNotEnough",
+		1001: "ECItemNotExists",
 		2000: "ECChatRoomNotExists",
 		2001: "ECChatRoomMemberIsSelf",
 		2002: "ECChatRoomMemberEmpty",
@@ -88,7 +92,9 @@ var (
 		"ECInvalidToken":                  3,
 		"ECLoginTimeout":                  4,
 		"ECProtocolVersionMismatch":       5,
+		"ECInvalidParam":                  6,
 		"ECItemNotEnough":                 1000,
+		"ECItemNotExists":                 1001,
 		"ECChatRoomNotExists":             2000,
 		"ECChatRoomMemberIsSelf":          2001,
 		"ECChatRoomMemberEmpty":           2002,
@@ -140,15 +146,17 @@ var File_common_error_proto protoreflect.FileDescriptor
 
 const file_common_error_proto_rawDesc = "" +
 	"\n" +
-	"\x12common/error.proto\x12\x06common*\xa0\x05\n" +
+	"\x12common/error.proto\x12\x06common*\xca\x05\n" +
 	"\aErrCode\x12\r\n" +
 	"\tECSuccess\x10\x00\x12\x13\n" +
 	"\x0fECInternalError\x10\x01\x12\x13\n" +
 	"\x0fECInvalidPacket\x10\x02\x12\x12\n" +
 	"\x0eECInvalidToken\x10\x03\x12\x12\n" +
 	"\x0eECLoginTimeout\x10\x04\x12\x1d\n" +
-	"\x19ECProtocolVersionMismatch\x10\x05\x12\x14\n" +
-	"\x0fECItemNotEnough\x10\xe8\a\x12\x18\n" +
+	"\x19ECProtocolVersionMismatch\x10\x05\x12\x12\n" +
+	"\x0eECInvalidParam\x10\x06\x12\x14\n" +
+	"\x0fECItemNotEnough\x10\xe8\a\x12\x14\n" +
+	"\x0fECItemNotExists\x10\xe9\a\x12\x18\n" +
 	"\x13ECChatRoomNotExists\x10\xd0\x0f\x12\x1b\n" +
 	"\x16ECChatRoomMemberIsSelf\x10\xd1\x0f\x12\x1a\n" +
 	"\x15ECChatRoomMemberEmpty\x10\xd2\x0f\x12\x1e\n" +

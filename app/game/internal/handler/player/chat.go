@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/godyy/ggs/app/game/internal/systems"
+	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/actors"
@@ -11,6 +12,7 @@ import (
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
 	pbcommon "github.com/godyy/ggs/internal/infra/actor/protocol/pb/common"
 	pbs2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/s2s"
+	"github.com/godyy/ggs/internal/utils/validate"
 )
 
 // handleSendChatMsg 处理发送聊天消息请求.
@@ -29,6 +31,11 @@ func handleSendChatMsg(ctx *actor.Context, req *pbc2s.SendChatMsgReq) error {
 
 // handleCreateGroupChatRoom 处理创建群聊室请求.
 func handleCreateGroupChatRoom(ctx *actor.Context, req *pbc2s.CreateGroupChatRoomReq) error {
+	// 群名校验: 长度范围、不含不可见字符.
+	if !validate.RuneLenIn(req.Name, 1, consts.ChatRoomNameMaxRune) || !validate.Visible(req.Name) {
+		return actor.WithPbError(pbcommon.ErrCode_ECInvalidParam)
+	}
+
 	cs := actor.NewContextSuspender(ctx).Suspend()
 	systems.Chat.PlayerCreateRoom(actor.CtxActor[*actors.Player](ctx), systems.PlayerCreateRoomParams{
 		RoomType:  int32(gdconf.ChatRoomTypeGroup),
