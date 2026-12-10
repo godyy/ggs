@@ -450,12 +450,17 @@ make gen_gdconf ver=<版本>
 
 安全改动落点
 
-- **token 防重放（jti）：`app/agent/internal/infra/agent/hook_login.go`：`parseLoginToken` 解析 JWT 的 `jti` / `exp`，登录流程中经 Redis `SETNX token_jti:<jti>`（TTL = token 剩余有效期）标记一次性使用，重放返回 `ECInvalidToken` 并断开；建立 Player 连接前失败释放 jti 允许重试，连接成功后保留至自然过期；Redis 异常降级放行不阻塞登录。配置开关 `[Security] EnableJtiReplayProtection`。
+- **token 防重放（jti）：`app/agent/internal/infra/agent/hook_login.go`：`parseLoginToken` 委托纯函数 `doParseLoginToken(tokenKey, stage, token)` 解析 JWT 的 `jti` / `exp`，登录流程中经 Redis `SETNX token_jti:<jti>`（TTL = token 剩余有效期）标记一次性使用，重放返回 `ECInvalidToken` 并断开；建立 Player 连接前失败释放 jti 允许重试，连接成功后保留至自然过期；Redis 异常降级放行不阻塞登录。配置开关 `[Security] EnableJtiReplayProtection`。
   - key 前缀见 `internal/base/consts.TokenJtiKeyPrefix`，禁止各服务重复拼装。
+  - `doParseLoginToken` 提取为不依赖 Agent / app / logger 的纯函数，便于 fuzz 测试。
 - **agent 连接限流**：`app/agent/internal/app/listen.go` 的 `connLimiter`（全局最大连接数 `MaxConnections` + 单 IP 最大连接数 `MaxConnsPerIP`，`<=0` 表示不限制），`handleConn` 入口 `acquire`、`defer release`；`acquire` 采用 Add-then-check-rollback，单 IP 计数归零后从 `sync.Map` 删除避免内存泄漏；超限关闭连接。配置段 `[Conn]`。
 - **HTTP 层限流**：`app/login/internal/handlers/middleware/ratelimit.go` 与 `app/platform/internal/handlers/ratelimit.go` 各有 `RateLimit` Gin 中间件，按 IP 令牌桶（`internal/base/ratelimit.IPManger`），配置段 `[RateLimit]`（`Enable`/`Rate`/`Burst`），超限返回 429；限流器用 `sync.Once` 懒加载保证并发安全。
 - **agent 消息频率限制**：`app/agent/internal/infra/agent/agent.go` 的 `Agent.rateLimiter`，`readLoop` 每收一条消息 `Allow()`，超限断开；配置段 `[MsgRateLimit]`。
 - **聊天防刷**：`app/game/internal/systems/chat.go` 的 `PlayerSendMsg` 入口校验内容长度（`consts.ChatMsgMaxLen`）与发言间隔（`consts.ChatMinInterval`，`Player.LastChatAt`），超限返回 `ECChatContentTooLong` / `ECChatTooFrequent`（错误码 2015/2016，见 §6 错误码段位）。
+- **协议 fuzz 测试**：对三个协议解析入口编写 Go fuzz test，验证任意输入不会导致 panic / 越界 / 死循环：
+  - `codecc2s.DecodeMessage` — `internal/infra/actor/protocol/registry/c2s/decode_fuzz_test.go`
+  - `PacketReadWriterWithCryptor.ReadAndDecryptPacket` — `internal/base/net/packet_fuzz_test.go`（`net.Pipe` + mock decryptor）
+  - `doParseLoginToken` — `app/agent/internal/infra/agent/login_fuzz_test.go`
 
 ---
 
@@ -600,12 +605,27 @@ func GetLevelOfItems(level int32) []*Item {
 - `internal/infra/servermap/*_test.go`
 - `internal/infra/actor/*_test.go`
 - `app/game/internal/app/migration_test.go`
+- 协议解析 fuzz：`internal/infra/actor/protocol/registry/c2s/decode_fuzz_test.go` / `internal/base/net/packet_fuzz_test.go` / `app/agent/internal/infra/agent/login_fuzz_test.go`
 
 常用命令：
 
 ```bash
 go test ./...
 go test ./app/agent/internal/infra/router ./internal/infra/mongobd
+```
+
+运行协议 fuzz 测试（仅 seed corpus，不做实际模糊）：
+
+```bash
+go test -run='Fuzz' ./internal/infra/actor/protocol/registry/c2s/... ./internal/base/net/... ./app/agent/internal/infra/agent/...
+```
+
+实际模糊测试（指定时长）：
+
+```bash
+go test -fuzz=FuzzDecodeMessage -fuzztime=30s ./internal/infra/actor/protocol/registry/c2s/...
+go test -fuzz=FuzzReadAndDecryptPacket -fuzztime=30s ./internal/base/net/...
+go test -fuzz=FuzzDoParseLoginToken -fuzztime=30s ./app/agent/internal/infra/agent/...
 ```
 
 如果改了协议：

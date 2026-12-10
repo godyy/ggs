@@ -182,25 +182,34 @@ type loginToken struct {
 
 // parseLoginToken 解析登录令牌.
 func parseLoginToken(a *Agent, token string) (*loginToken, pbcommon.ErrCode) {
-	// 解析token
-	claims, err := authjwt.ParseToken(tokenKey, token)
+	lt, err := doParseLoginToken(tokenKey, app.Env().Stage(), token)
 	if err != nil {
 		a.infoFields("parse token failed", zap.String("token", token), zap.NamedError("error", err))
 		return nil, pbcommon.ErrCode_ECInvalidToken
 	}
+	return lt, pbcommon.ErrCode_ECSuccess
+}
 
-	// 验证issuer
-	if !claims.VerifyIssuer(app.Env().Stage(), true) {
-		a.infoFields("token issuer error", zap.String("token", token))
-		return nil, pbcommon.ErrCode_ECInvalidToken
+// doParseLoginToken 执行令牌解析的核心逻辑, 不依赖 Agent 与 app 包.
+// 提取为纯函数便于单元测试与 fuzz 测试.
+// tokenKey: JWT 验签公钥; stage: 环境标识, 用于校验 issuer; token: 待解析的 JWT.
+func doParseLoginToken(tokenKey any, stage string, token string) (*loginToken, error) {
+	// 解析 token (签名校验由 ParseToken 内部完成).
+	claims, err := authjwt.ParseToken(tokenKey, token)
+	if err != nil {
+		return nil, err
 	}
 
-	// 解析subject
+	// 验证 issuer 必须与当前环境一致.
+	if !claims.VerifyIssuer(stage, true) {
+		return nil, errors.New("invalid issuer")
+	}
+
+	// 解析 subject 为 TokenInfo.
 	ti := &models.TokenInfo{}
 	sub, _ := authjwt.GetSub(claims)
 	if err := json.Unmarshal([]byte(sub), ti); err != nil {
-		a.infoFields("unmarshal token subject error", zap.String("token", token), zap.NamedError("error", err))
-		return nil, pbcommon.ErrCode_ECInvalidToken
+		return nil, err
 	}
 
 	// 提取 jti 与 exp, 用于防重放.
@@ -212,7 +221,7 @@ func parseLoginToken(a *Agent, token string) (*loginToken, pbcommon.ErrCode) {
 		lt.exp = int64(exp)
 	}
 
-	return lt, pbcommon.ErrCode_ECSuccess
+	return lt, nil
 }
 
 // consumeJti 以 SETNX 方式标记 jti 已使用, 防止 token 重放.
