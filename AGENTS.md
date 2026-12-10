@@ -248,6 +248,14 @@ NodeID   = category/nodeName
 - agent 无 Mongo，物理服经登录 token 的 `HostId` 下发；`HostId <= 0` 时回退 `serverId`。
 - worker 迁移管理接口(`/admin/migration/*`)仅 worker 角色暴露；跨物理服迁移经 `targetHostId` 声明目标物理服，与目标节点物理服(`node.ServerId`)不一致时拒绝。
 
+### 3.8 常量与工具库边界
+
+规则：
+
+- 所有 `consts` 包**只提供常量定义**（`const` / 包级 `var` 只读字面量），**不提供任何方法 / 函数**。
+- 基于常量实现的派生逻辑（key / 库名 / 节点名等的拼装、转换、解析）必须定义在对应位置的 `utils` 库下，例如 `internal/utils`（`utils.LoginLockKey` / `utils.GdConfDBName` / `utils.MakeServerNodeName`）。
+- 常量与其派生方法禁止同包混放；`consts` 包不得 import 业务包。
+
 ---
 
 ## 4. 关键流程
@@ -739,3 +747,4 @@ make bench-verify          # 校验结果是否满足阈值, 并与基线做回�
 - 新增 / 修改日志是否使用带 `trace_id` 的日志实例？出站消息是否经语法糖透传 traceId？
 - 新增 / 修改 Actor handler 是否避免自行 `recover`（panic 已由 handler 层统一兜底并上报）？
 - 新增启动 / 停机逻辑是否经 `ggskit/infra/app` 编排，且停机遵循「先摘流 → 停 actor → 停存储」？
+- `consts` 包是否只含常量定义（无任何方法 / 函数），基于常量的派生方法是否放在对应 `utils` 库？
