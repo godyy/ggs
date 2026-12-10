@@ -250,12 +250,19 @@ NodeID   = category/nodeName
 
 ### 3.8 常量与工具库边界
 
+**常量归属（关键约束）**：按「是否允许配置调整」决定落点——
+
+- **可配置更改**的常量（运营 / 环境可调，如聊天内容长度 / 发言间隔 / 名称与聊天室名长度 / 道具数量上限等业务阈值）→ 放 `gdconf` 配置表：全局项放 `Global` 表，经 `gdconf.Global()` 读取，随 gdconf 热加载生效（源头 `excels/*.xlsx`，不放 `consts`）。
+- **全局固定不变**的常量（结构 / 基础设施，如 key 前缀、库名、固定 ID、协议版本等）→ 放对应位置的 `consts` 库。
+
 规则：
 
 - 所有 `consts` 包**只提供常量定义**（`const` / 包级 `var` 只读字面量），**不提供任何方法 / 函数**。
 - 基于常量实现的派生逻辑（key / 库名 / 节点名等的拼装、转换、解析）必须定义在对应位置的 `utils` 库下，例如 `internal/utils`（`utils.LoginLockKey` / `utils.GdConfDBName` / `utils.MakeServerNodeName`）。
-- 常量与其派生方法禁止同包混放；`consts` 包不得 import 业务包。
-- `consts` 只承载结构 / 基础设施常量（key 前缀、库名、固定 ID 等）；**可运营调节的业务阈值**（聊天内容长度 / 发言间隔 / 名称与聊天室名长度 / 道具数量上限等）不放 `consts`，改由 `gdconf` 全局配置表（`Global`，访问入口 `gdconf.Global()`）承载。
+- 常量与派生方法禁止同包混放；`consts` 包不得 import 业务包。
+- `consts` 分两层，按作用域放置，不要混放：
+  - **仓库全局通用**：`internal/base/consts`（跨服务共享的结构 / 基础设施常量）；
+  - **各 app 内部共享**：`app/<service>/internal/base/consts`（仅该服务使用的常量）。
 
 ---
 
@@ -749,3 +756,4 @@ make bench-verify          # 校验结果是否满足阈值, 并与基线做回�
 - 新增 / 修改 Actor handler 是否避免自行 `recover`（panic 已由 handler 层统一兜底并上报）？
 - 新增启动 / 停机逻辑是否经 `ggskit/infra/app` 编排，且停机遵循「先摘流 → 停 actor → 停存储」？
 - `consts` 包是否只含常量定义（无任何方法 / 函数），基于常量的派生方法是否放在对应 `utils` 库？
+- 常量归属是否正确：可配置更改的放配置表（`gdconf.Global()`），全局固定不变的才放 `consts`（见 §3.8）？
