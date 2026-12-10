@@ -7,8 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/godyy/ggs/app/platform/internal/app"
 	"github.com/godyy/ggs/app/platform/internal/base/errs"
+	"github.com/godyy/ggs/internal/base/ratelimit"
 	cginutils "github.com/godyy/ggs/internal/utils/ginutils"
-	"github.com/godyy/ggs/internal/utils/ratelimit"
 	ggserrs "github.com/godyy/ggskit/base/errs"
 )
 

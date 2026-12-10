@@ -7,8 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/godyy/ggs/app/login/internal/app"
 	"github.com/godyy/ggs/app/login/internal/base/errs"
+	"github.com/godyy/ggs/internal/base/ratelimit"
 	cginutils "github.com/godyy/ggs/internal/utils/ginutils"
-	"github.com/godyy/ggs/internal/utils/ratelimit"
 )
 
 // httpRateLimiter 全局 HTTP 限流器(按 IP 维度).
