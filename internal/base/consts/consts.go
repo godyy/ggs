@@ -36,25 +36,3 @@ const (
 	// agent 校验登录 token 时, 以 jti 为 key 写入 Redis(SETNX + TTL), 同一 token 只能使用一次.
 	TokenJtiKeyPrefix = "token_jti:"
 )
-
-// 聊天防刷相关常量.
-const (
-	// ChatMsgMaxLen 单条聊天消息最大长度(字符数), 超限拒绝发送.
-	ChatMsgMaxLen = 200
-
-	// ChatMinInterval 两次发言最小间隔(秒), 防止刷屏.
-	ChatMinInterval = 1
-
-	// ChatRoomNameMaxRune 聊天室名称最大长度(字符数).
-	ChatRoomNameMaxRune = 20
-)
-
-// 服务端权威校验相关常量.
-const (
-	// PlayerNameMinRune / PlayerNameMaxRune 玩家名称长度范围(字符数).
-	PlayerNameMinRune = 1
-	PlayerNameMaxRune = 20
-
-	// ItemUseNumMax 单次使用道具的最大数量, 防止客户端传入异常大值.
-	ItemUseNumMax int64 = 1000000
-)

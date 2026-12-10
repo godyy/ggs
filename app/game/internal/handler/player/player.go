@@ -2,7 +2,7 @@ package player
 
 import (
 	"github.com/godyy/ggs/app/game/internal/handler"
-	"github.com/godyy/ggs/internal/base/consts"
+	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/actors"
 	"github.com/godyy/ggs/internal/infra/actor/model/player"
@@ -15,7 +15,7 @@ import (
 func handleModifyName(c *actor.Context, req *c2s.ModifyNameReq) (*c2s.ModifyNameResp, error) {
 	// 名称校验: 非空、长度范围、不含不可见字符.
 	if !validate.NotBlank(req.Name) ||
-		!validate.RuneLenIn(req.Name, consts.PlayerNameMinRune, consts.PlayerNameMaxRune) ||
+		!validate.RuneLenIn(req.Name, int(gdconf.Global().PlayerNameMinRune), int(gdconf.Global().PlayerNameMaxRune)) ||
 		!validate.Visible(req.Name) {
 		return nil, actor.WithPbError(pbcommon.ErrCode_ECInvalidParam)
 	}

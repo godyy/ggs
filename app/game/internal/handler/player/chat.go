@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/godyy/ggs/app/game/internal/systems"
-	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	"github.com/godyy/ggs/internal/infra/actor/actors"
@@ -32,7 +31,7 @@ func handleSendChatMsg(ctx *actor.Context, req *pbc2s.SendChatMsgReq) error {
 // handleCreateGroupChatRoom 处理创建群聊室请求.
 func handleCreateGroupChatRoom(ctx *actor.Context, req *pbc2s.CreateGroupChatRoomReq) error {
 	// 群名校验: 长度范围、不含不可见字符.
-	if !validate.RuneLenIn(req.Name, 1, consts.ChatRoomNameMaxRune) || !validate.Visible(req.Name) {
+	if !validate.RuneLenIn(req.Name, 1, int(gdconf.Global().ChatRoomNameMaxRune)) || !validate.Visible(req.Name) {
 		return actor.WithPbError(pbcommon.ErrCode_ECInvalidParam)
 	}
 

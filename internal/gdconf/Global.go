@@ -13,6 +13,12 @@ type global struct {
 	DefaultChatRoomHistoryMax int32                  `bson:"DefaultChatRoomHistoryMax,omitempty"` // 聊天室最大历史记录
 	ChatRoomTypeHistoryMax    map[ChatRoomType]int32 `bson:"ChatRoomTypeHistoryMax,omitempty"`    // 聊天室类型对应的最大历史记录
 	ChatRoomMemberMax         map[ChatRoomType]int32 `bson:"ChatRoomMemberMax,omitempty"`         // 聊天室最大成员数量
+	PlayerNameMinRune         int32                  `bson:"playerNameMinRune,omitempty"`         // 玩家名称最小长度(字符数)
+	PlayerNameMaxRune         int32                  `bson:"playerNameMaxRune,omitempty"`         // 玩家名称最大长度(字符数)
+	ChatMsgMaxLen             int32                  `bson:"chatMsgMaxLen,omitempty"`             // 单条聊天消息最大长度(字符数)
+	ChatMinInterval           int32                  `bson:"chatMinInterval,omitempty"`           // 两次发言最小间隔(秒)
+	ChatRoomNameMaxRune       int32                  `bson:"chatRoomNameMaxRune,omitempty"`       // 聊天室名称最大长度(字符数)
+	ItemUseNumMax             int64                  `bson:"itemUseNumMax,omitempty"`             // 单次使用道具最大数量
 }
 
 // load 加载数据

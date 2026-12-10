@@ -390,14 +390,14 @@ func (m *chatModule) forwardMsg(room *chat.Room, record *chat.MessageRecord) {
 // PlayerSendMsg 玩家发送聊天消息.
 func (m *chatModule) PlayerSendMsg(p *actors.Player, roomId int64, content string, cb func(p *actors.Player, err error)) {
 	// 内容长度限制(按字符数, 避免中文被字节数高估).
-	if validate.RuneLen(content) > consts.ChatMsgMaxLen {
+	if validate.RuneLen(content) > int(gdconf.Global().ChatMsgMaxLen) {
 		cb(p, actor.WithPbError(pbcommon.ErrCode_ECChatContentTooLong))
 		return
 	}
 
 	// 发言频率限制.
 	now := time.Now().Unix()
-	if now-p.LastChatAt < consts.ChatMinInterval {
+	if now-p.LastChatAt < int64(gdconf.Global().ChatMinInterval) {
 		cb(p, actor.WithPbError(pbcommon.ErrCode_ECChatTooFrequent))
 		return
 	}

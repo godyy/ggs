@@ -74,7 +74,7 @@ app/<service>/internal
 旧的共享 `app/internal` 已迁移到根级 `internal/`。根级 `internal/` 是项目共享层，不是通用基础设施层。
 
 - `internal/base`
-  - 项目常量（含登录锁前缀 `LoginLockKeyPrefix`、token 防重放 key 前缀 `TokenJtiKeyPrefix`、聊天防刷常量 `ChatMsgMaxLen` / `ChatMinInterval` 等）、生命周期钩子注册表（泛化 `Hook`）、logger 初始化（业务层 / 底层框架分层等级）、packet helper、令牌桶限流器（`ratelimit`）。
+  - 项目常量（含登录锁前缀 `LoginLockKeyPrefix`、token 防重放 key 前缀 `TokenJtiKeyPrefix` 等结构 / 基础设施常量）、生命周期钩子注册表（泛化 `Hook`）、logger 初始化（业务层 / 底层框架分层等级）、packet helper、令牌桶限流器（`ratelimit`）。可调业务阈值不放此处，改由 `gdconf` 全局配置表承载（见 §3.8）。
 
 - `internal/infra/actors`
   - 项目 Actor 类别、Define、模型、持久化接入。
@@ -255,6 +255,7 @@ NodeID   = category/nodeName
 - 所有 `consts` 包**只提供常量定义**（`const` / 包级 `var` 只读字面量），**不提供任何方法 / 函数**。
 - 基于常量实现的派生逻辑（key / 库名 / 节点名等的拼装、转换、解析）必须定义在对应位置的 `utils` 库下，例如 `internal/utils`（`utils.LoginLockKey` / `utils.GdConfDBName` / `utils.MakeServerNodeName`）。
 - 常量与其派生方法禁止同包混放；`consts` 包不得 import 业务包。
+- `consts` 只承载结构 / 基础设施常量（key 前缀、库名、固定 ID 等）；**可运营调节的业务阈值**（聊天内容长度 / 发言间隔 / 名称与聊天室名长度 / 道具数量上限等）不放 `consts`，改由 `gdconf` 全局配置表（`Global`，访问入口 `gdconf.Global()`）承载。
 
 ---
 
@@ -464,17 +465,17 @@ make gen_gdconf ver=<版本>
 - **agent 连接限流**：`app/agent/internal/app/listen.go` 的 `connLimiter`（全局最大连接数 `MaxConnections` + 单 IP 最大连接数 `MaxConnsPerIP`，`<=0` 表示不限制），`handleConn` 入口 `acquire`、`defer release`；`acquire` 采用 Add-then-check-rollback，单 IP 计数归零后从 `sync.Map` 删除避免内存泄漏；超限关闭连接。配置段 `[Conn]`。
 - **HTTP 层限流**：`app/login/internal/handlers/middleware/ratelimit.go` 与 `app/platform/internal/handlers/ratelimit.go` 各有 `RateLimit` Gin 中间件，按 IP 令牌桶（`internal/base/ratelimit.IPManger`），配置段 `[RateLimit]`（`Enable`/`Rate`/`Burst`），超限返回 429；限流器用 `sync.Once` 懒加载保证并发安全。
 - **agent 消息频率限制**：`app/agent/internal/infra/agent/agent.go` 的 `Agent.rateLimiter`，`readLoop` 每收一条消息 `Allow()`，超限断开；配置段 `[MsgRateLimit]`。
-- **聊天防刷**：`app/game/internal/systems/chat.go` 的 `PlayerSendMsg` 入口校验内容长度（`consts.ChatMsgMaxLen`）与发言间隔（`consts.ChatMinInterval`，`Player.LastChatAt`），超限返回 `ECChatContentTooLong` / `ECChatTooFrequent`（错误码 2015/2016，见 §6 错误码段位）。
+- **聊天防刷**：`app/game/internal/systems/chat.go` 的 `PlayerSendMsg` 入口校验内容长度（`gdconf.Global().ChatMsgMaxLen`）与发言间隔（`gdconf.Global().ChatMinInterval`，`Player.LastChatAt`），超限返回 `ECChatContentTooLong` / `ECChatTooFrequent`（错误码 2015/2016，见 §6 错误码段位）。
 - **协议 fuzz 测试**：对三个协议解析入口编写 Go fuzz test，验证任意输入不会导致 panic / 越界 / 死循环：
   - `codecc2s.DecodeMessage` — `internal/infra/actor/protocol/registry/c2s/decode_fuzz_test.go`
   - `PacketReadWriterWithCryptor.ReadAndDecryptPacket` — `internal/base/net/packet_fuzz_test.go`（`net.Pipe` + mock decryptor）
   - `doParseLoginToken` — `app/agent/internal/infra/agent/login_fuzz_test.go`
 - **服务端权威校验**：在各 handler 入口对客户端输入做最小必要校验（不信任客户端字段），通用纯函数见 `internal/utils/validate`（`RuneLen` / `RuneLenIn` 按**字符数**计长度，`NotBlank` / `Visible` 拒绝空串与不可见字符，`InRange` 数值范围）：
-  - 道具：`app/game/internal/handler/player/item.go` 的 `handleUseItem` 校验数量上限（`consts.ItemUseNumMax`）与道具存在性（`gdconf.TblItem().ByID`），超限 / 不存在返回 `ECInvalidParam` / `ECItemNotExists`。
-  - 玩家名称：`handleModifyName` 校验非空 + 长度（`consts.PlayerNameMinRune` / `MaxRune`）+ 可见字符，返回 `ECInvalidParam`。
-  - 聊天室名称：`handleCreateGroupChatRoom` 校验群名长度（`consts.ChatRoomNameMaxRune`）+ 可见字符，返回 `ECInvalidParam`。
+  - 道具：`app/game/internal/handler/player/item.go` 的 `handleUseItem` 校验数量上限（`gdconf.Global().ItemUseNumMax`）与道具存在性（`gdconf.TblItem().ByID`），超限 / 不存在返回 `ECInvalidParam` / `ECItemNotExists`。
+  - 玩家名称：`handleModifyName` 校验非空 + 长度（`gdconf.Global().PlayerNameMinRune` / `PlayerNameMaxRune`）+ 可见字符，返回 `ECInvalidParam`。
+  - 聊天室名称：`handleCreateGroupChatRoom` 校验群名长度（`gdconf.Global().ChatRoomNameMaxRune`）+ 可见字符，返回 `ECInvalidParam`。
   - 聊天内容长度按字符数（`validate.RuneLen`）而非字节数，避免中文被高估。
-  - 长度 / 数量上限常量集中放 `internal/base/consts`。
+  - 上述可调阈值统一放 `gdconf` 全局配置表（`Global` 表，源头 `excels/Global.xlsx`），不放 `internal/base/consts`（见 §3.8）。
 
 ---
 
@@ -602,7 +603,7 @@ func GetLevelOfItems(level int32) []*Item {
   - agent `[Conn] MaxConnections` / `MaxConnsPerIP`：全局最大连接数与单 IP 最大连接数（`<=0` 不限制，默认 10000 / 50）。
   - login / platform `[RateLimit] Enable` / `Rate` / `Burst`：HTTP 层按 IP 令牌桶限流（默认 Enable=true, Rate=10/s, Burst=20）。
   - agent `[MsgRateLimit] Enable` / `Rate` / `Burst`：单连接消息频率限制（默认 Enable=true, Rate=20/s, Burst=50）。
-  - 聊天防刷阈值为常量（`internal/base/consts.ChatMsgMaxLen` / `ChatMinInterval`），不走配置。
+  - 聊天防刷 / 名称 / 聊天室名 / 道具数量等可调阈值来自 `gdconf` 全局配置表（`gdconf.Global()`：`ChatMsgMaxLen` / `ChatMinInterval` / `ChatRoomNameMaxRune` / `PlayerNameMinRune` / `PlayerNameMaxRune` / `ItemUseNumMax`），随 gdconf 热加载。
 - registry / `ServerStore` 复用服务现有 Redis client，不新增重复客户端或配置源。
 - 服务启动 / 停机流程由 `ggskit/infra/app` 编排，步骤在 `app/<service>/internal/app/app.go` 显式声明，不预先注册。
 

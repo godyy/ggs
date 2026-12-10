@@ -2,7 +2,6 @@ package player
 
 import (
 	"github.com/godyy/ggs/app/game/internal/systems"
-	"github.com/godyy/ggs/internal/base/consts"
 	"github.com/godyy/ggs/internal/gdconf"
 	"github.com/godyy/ggs/internal/infra/actor"
 	pbc2s "github.com/godyy/ggs/internal/infra/actor/protocol/pb/c2s"
@@ -16,7 +15,7 @@ func handleUseItem(c *actor.Context, req *pbc2s.UseItemReq) (*pbc2s.UseItemResp,
 		return nil, actor.WithPbError(pbcommon.ErrCode_ECInvalidPacket)
 	}
 	// 使用数量须为正且不超过上限, 防止异常大值.
-	if !validate.InRange(req.Num, 1, consts.ItemUseNumMax) {
+	if !validate.InRange(req.Num, 1, gdconf.Global().ItemUseNumMax) {
 		return nil, actor.WithPbError(pbcommon.ErrCode_ECInvalidParam)
 	}
 	// 道具必须存在于配置表.
