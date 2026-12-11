@@ -5,7 +5,6 @@ docker/dev/.env
 .vscode
 .trae/documents
 tmp/
-服务器架构分析报告.md
 bench/last.json
 bench/last.csv
 # 数据修复工具备份产物
