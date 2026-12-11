@@ -264,6 +264,72 @@ NodeID   = category/nodeName
   - **仓库全局通用**：`internal/base/consts`（跨服务共享的结构 / 基础设施常量）；
   - **各 app 内部共享**：`app/<service>/internal/base/consts`（仅该服务使用的常量）。
 
+### 3.9 数据模型版本迁移
+
+**目的**：玩家 / 房间等持久化数据结构随版本演进时，保证旧数据可平滑升级到最新结构，不依赖人工修库。
+
+**核心抽象**（位于 `internal/infra/actor/model/version.go`）：
+
+- `model.Versioned`：内嵌结构体，提供 `Version int32` 字段（bson tag `version`）。需要版本迁移的模型必须 `bson:",inline"` 嵌入它，**不要再单独声明 `Version` 字段**。
+- `model.FixPlan[T]`：`{ Cur int32; Fixes map[int32]func(T) bool }`，每个模块持有一个包级实例，`Fixes` 的 key 为目标版本号。
+- `model.ApplyFixes(v *Versioned, target T, plan FixPlan[T]) bool`：通用迁移循环，从当前版本逐档递增到 `Cur`，每档调用对应 fix，返回是否发生变更。
+
+**模块套用范式**（只需填写差异部分）：
+
+```go
+// 1. 嵌入 Versioned
+type Model struct {
+    model.ModelWithModules[int64] `bson:",inline"`
+    model.Versioned               `bson:",inline"`
+}
+
+// 2. 版本常量（模块自治，初始版本对齐 consts.VersionInit）
+const (
+    XxxVersionInit = 1
+    // XxxVersionAddField = 2
+    XxxVersionCur  = XxxVersionInit
+)
+
+// 3. 迁移计划
+var xxxFixPlan = model.FixPlan[*Model]{
+    Cur:   XxxVersionCur,
+    Fixes: map[int32]func(*Model) bool{},
+}
+
+// 4. 一行包装
+func (m *Model) FixVersion() bool {
+    return model.ApplyFixes(&m.Versioned, m, xxxFixPlan)
+}
+
+// 5. 具体 fix 函数（唯一需要模块自己实现的业务逻辑）
+```
+
+**版本纪律**：
+
+- `Version` 只前进不回退。
+- `Version > Cur`（代码回滚场景）时 `ApplyFixes` 不进循环、不修改、不覆盖，仅由调用方告警。
+- 某版本号无对应 fix 时跳过，版本号照常递增（结构性占位版本）。
+
+**fix 函数规约**：
+
+- 必须**幂等**：执行两次结果一致。
+- **空跑返回 false**：数据已满足目标结构时不改动、返回 false。
+- 不依赖外部 IO（不读 DB / 不发 RPC）。
+- 若需读取配置，**直接读当前 gdconf**（配置只增不删、下线走标记字段，判定用标记而非存在性）。
+- 可独立单测。
+
+**在线升级钩子**：
+
+- Actor `OnStart` 加载模型后必须调用 `m.FixVersion()`，**仅当返回 true 时** `SetAllDirty()` 触发延迟保存（避免无变更写放大）。
+- 放在 `OnStart`（而非登录 / 业务 handler），覆盖所有加载路径，含迁移入 `OnMigrateIn` 前的加载。
+
+**离线工具复用**：
+
+- 脏数据修复工具（`internal/tools/dbrepair`）必须复用模型的 `FixVersion()`，**不得实现第二套迁移逻辑**，避免在线 / 离线漂移。
+- 工具操作流程：`scan(只读报告) → backup → fix(显式 -apply 才写库) → verify`；结构迁移建议对应逻辑服停机或用条件更新（`filter: {_id, version:<旧>}`）避免与在线 Actor 竞争。
+
+**bson 兼容性**：嵌入 `model.Versioned` 后字段名仍为 `version`，与历史数据兼容；替换自有 `Version` 字段时确保无同名字段冲突。
+
 ---
 
 ## 4. 关键流程
@@ -757,3 +823,6 @@ make bench-verify          # 校验结果是否满足阈值, 并与基线做回�
 - 新增启动 / 停机逻辑是否经 `ggskit/infra/app` 编排，且停机遵循「先摘流 → 停 actor → 停存储」？
 - `consts` 包是否只含常量定义（无任何方法 / 函数），基于常量的派生方法是否放在对应 `utils` 库？
 - 常量归属是否正确：可配置更改的放配置表（`gdconf.Global()`），全局固定不变的才放 `consts`（见 §3.8）？
+- 若改动涉及持久化数据模型结构：是否嵌入 `model.Versioned`（而非自有 `Version` 字段）？是否通过 `model.FixPlan` + `model.ApplyFixes` 实现迁移（不自行写 for 循环）？fix 函数是否幂等、空跑返回 false、不依赖外部 IO？
+- Actor `OnStart` 是否在加载模型后调用 `FixVersion()`，且仅在返回 true 时 `SetAllDirty()`（见 §3.9）？
+- 脏数据修复工具是否复用模型的 `FixVersion()`（不另起一套迁移逻辑）？写库前是否经过 `scan → backup → fix(-apply) → verify` 流程？

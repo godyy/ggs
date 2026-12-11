@@ -2,6 +2,8 @@ package chat
 
 import (
 	"sort"
+
+	"github.com/godyy/ggs/internal/infra/actor/model"
 )
 
 const (
@@ -21,7 +23,7 @@ type Room struct {
 	Members      []*RoomMember    `bson:"members"`        // 房间成员.
 	MsgIDIncr    int64            `bson:"msg_id_incr"`    // 消息ID递增.
 	Histories    []*MessageRecord `bson:"histories"`      // 房间消息记录.
-	Version      int32            `bson:"version"`        // 版本号.
+	model.Versioned               `bson:",inline"`         // 数据结构版本号, 用于升级迁移.
 }
 
 func NewRoom(id int64, typ int32, nowTs int64) *Room {
@@ -30,7 +32,7 @@ func NewRoom(id int64, typ int32, nowTs int64) *Room {
 		Type:         typ,
 		CreatedAt:    nowTs,
 		LastActiveAt: nowTs,
-		Version:      RoomVersionCur,
+		Versioned:    model.Versioned{Version: RoomVersionCur},
 	}
 }
 
@@ -98,25 +100,17 @@ func (r *Room) IndexHistory(msgID int64) int {
 	})
 }
 
-// FixData 修复房间数据.
+// FixVersion 执行房间数据版本迁移, 返回是否发生变更(用于决定是否写回).
 func (r *Room) FixVersion() bool {
-	fixed := false
-	for r.Version < RoomVersionCur {
-		r.Version++
-		f := fixVersionFuncs[r.Version]
-		if f == nil {
-			continue
-		}
-		if f(r) {
-			fixed = true
-		}
-	}
-	return fixed
+	return model.ApplyFixes(&r.Versioned, r, roomFixPlan)
 }
 
-// fixVersionFuncs 版本号修复函数.
-var fixVersionFuncs = map[int32]func(room *Room) bool{
-	RoomVersionAddHistoryID: fixRoomAddHistoryID,
+// roomFixPlan 房间数据版本迁移计划.
+var roomFixPlan = model.FixPlan[*Room]{
+	Cur: RoomVersionCur,
+	Fixes: map[int32]func(*Room) bool{
+		RoomVersionAddHistoryID: fixRoomAddHistoryID,
+	},
 }
 
 func fixRoomAddHistoryID(room *Room) bool {

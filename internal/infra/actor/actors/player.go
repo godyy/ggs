@@ -53,6 +53,11 @@ func (p *Player) OnStart() error {
 		return err
 	}
 
+	// 数据结构版本迁移, 仅发生变更时置脏写回.
+	if p.Model.FixVersion() {
+		p.SetAllDirty()
+	}
+
 	return lifecycle.OnStart(p)
 }
 

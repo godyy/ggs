@@ -9,8 +9,7 @@ const DBColl = "players"
 // Model 玩家数据模型.
 type Model struct {
 	model.ModelWithModules[int64] `bson:",inline"` // 集成模块字段的通用模型
-
-	Version int32 `bson:"version"` // 版本号
+	model.Versioned               `bson:",inline"` // 数据结构版本号, 用于升级迁移
 }
 
 // New 构造玩家数据.
