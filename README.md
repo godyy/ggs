@@ -61,6 +61,7 @@ internal/
 ├── protocol/        # .proto 源、生成代码、注册表、工具
 ├── tools/           # 跨切面生成 / 校验工具（gen_errcode / gen_gdconf / benchcheck / dbrepair 等）
 └── utils/           # 共享工具（Gin / HTTP helper、登录锁 key 拼装、gdconf 版本库名拼装）
+scripts/             # 仓库级运维脚本（backup.sh / restore.sh 整库备份恢复，与库类型解耦）
 ```
 
 ---

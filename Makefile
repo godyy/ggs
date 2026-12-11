@@ -125,6 +125,38 @@ test-integration:
 dbrepair:
 	go run ./internal/tools/dbrepair $(ARGS)
 
+# 整库备份(通用, 任意库): 按 -db 导出 BSON 归档
+# 用法: make backup-db db=game_1 或 make backup-db db=world
+backup-db: mongo_uri := mongodb://localhost:27017
+backup-db: out_dir := ./backups
+backup-db:
+	@test -n "$(db)" || (echo "error: db is required"; exit 1)
+	./scripts/backup.sh -mongo-uri "$(mongo_uri)" -db "$(db)" -out "$(out_dir)"
+
+# 整库恢复(通用, 任意库): 将归档恢复到 -db
+# 用法: make restore-db db=game_1 file=./backups/game_1_xxx.bson.gz [drop=true]
+restore-db: mongo_uri := mongodb://localhost:27017
+restore-db:
+	@test -n "$(db)" || (echo "error: db is required"; exit 1)
+	@test -n "$(file)" || (echo "error: file is required"; exit 1)
+	./scripts/restore.sh -mongo-uri "$(mongo_uri)" -db "$(db)" -file "$(file)" $(if $(filter true,$(drop)),-drop)
+
+# 整库备份(game 库便捷封装): 按逻辑服 id 推导 game_<server_id>
+# 用法: make backup-server server_id=1
+backup-server: mongo_uri := mongodb://localhost:27017
+backup-server: out_dir := ./backups
+backup-server:
+	@test -n "$(server_id)" || (echo "error: server_id is required"; exit 1)
+	./scripts/backup.sh -mongo-uri "$(mongo_uri)" -db "game_$(server_id)" -out "$(out_dir)"
+
+# 整库恢复(game 库便捷封装): 按逻辑服 id 推导 game_<server_id>
+# 用法: make restore-server server_id=1 file=./backups/game_1_xxx.bson.gz [drop=true]
+restore-server: mongo_uri := mongodb://localhost:27017
+restore-server:
+	@test -n "$(server_id)" || (echo "error: server_id is required"; exit 1)
+	@test -n "$(file)" || (echo "error: file is required"; exit 1)
+	./scripts/restore.sh -mongo-uri "$(mongo_uri)" -db "game_$(server_id)" -file "$(file)" $(if $(filter true,$(drop)),-drop)
+
 run_game: config_path := ./app/game/configs/dev.toml
 run_game: server_id := 1
 run_game:

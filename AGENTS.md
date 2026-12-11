@@ -109,6 +109,10 @@ app/<service>/internal
 - `internal/utils`
   - 项目共享工具，例如节点构造（`utils.MakeServerNodeName` / `utils.NewServerNode` / `utils.NewWorkerNode`）、Gin / HTTP helper、gdconf 版本库名拼装（`utils.GdConfDBName`）、登录锁 key 拼装（`utils.LoginLockKey`）、服务端校验纯函数（`utils/validate`：`RuneLen` / `RuneLenIn` / `NotBlank` / `Visible` / `InRange`）。令牌桶限流器位于 `internal/base/ratelimit`（`Limiter` + `IPManger`，无新依赖，供 HTTP 限流 / agent 消息频率限制复用）。
 
+- `scripts`
+  - 仓库级运维脚本，不与特定服务耦合。
+  - `backup.sh` / `restore.sh`：封装 `mongodump` / `mongorestore` 的整库备份恢复工具。**脚本与库类型解耦**，接受 `-db <任意库名>`（如 `game_1` / `world` / `platform`），输出 gzip 压缩的 BSON 归档。Makefile 便捷目标：通用 `make backup-db db=...` / `make restore-db db=... file=... [drop=true]`；game 库 `make backup-server server_id=1` / `make restore-server server_id=1 file=...`（内部推导 `game_<server_id>`）。`drop=true` 先删集合再恢复，默认仅 upsert。
+
 ### 2.3 `ggskit` 边界
 
 以下能力属于 `ggskit`：
@@ -827,3 +831,4 @@ make bench-verify          # 校验结果是否满足阈值, 并与基线做回�
 - 若改动涉及持久化数据模型结构：是否嵌入 `model.Versioned`（而非自有 `Version` 字段）？是否通过 `model.FixPlan` + `model.ApplyFixes` 实现迁移（不自行写 for 循环）？fix 函数是否幂等、空跑返回 false、不依赖外部 IO？
 - Actor `OnStart` 是否在加载模型后调用 `FixVersion()`，且仅在返回 true 时 `SetAllDirty()`（见 §3.9）？
 - 脏数据修复工具是否复用模型的 `FixVersion()`（不另起一套迁移逻辑）？写库前是否经过 `scan → backup → fix(-apply) → verify` 流程？
+- 备份恢复脚本是否与库类型解耦（接受 `-db <任意库名>`，不硬编码 `game_` 前缀）？game 库便捷封装（`backup-server` / `restore-server`）是否在 Makefile 层推导 `game_<server_id>`，而非脚本内拼接？

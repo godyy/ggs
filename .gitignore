@@ -8,5 +8,7 @@ tmp/
 服务器架构分析报告.md
 bench/last.json
 bench/last.csv
+# 数据修复工具备份产物
+backups/
 # 协议兼容校验的中间产物(protoc 生成的 FileDescriptorSet)
 internal/infra/actor/protocol/registry/descriptor.pb

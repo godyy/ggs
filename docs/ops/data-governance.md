@@ -213,13 +213,26 @@ dbrepair:
 	go run ./internal/tools/dbrepair $(ARGS)
 ```
 
-### 阶段 3：备份恢复（子项 B）
+### 阶段 3：备份恢复（子项 B）（已完成）
 
-- **3.1 整库灾备（推荐，零代码）**：新建 `scripts/backup.sh` / `scripts/restore.sh`，封装
-  `mongodump` / `mongorestore`，按逻辑服库粒度 `--db game_<server_id>`。
-  Makefile 目标：`backup-server server_id=1`、`restore-server server_id=1 file=...`。
-- **3.2 单玩家快照（可选，按需）**：扩展 `dbrepair` 的 `-backup-out` 直接输出 JSONL，不单独起工具。
-  跨库复制可参考 `app/platform/internal/infra/repo/player.go`。
+- **3.1 整库灾备**：`scripts/backup.sh` / `scripts/restore.sh`，封装 `mongodump` / `mongorestore`，
+  按指定库名导出 / 导入 BSON 归档（gzip 压缩）。**脚本与库类型解耦**，可备份 `game_<id>` / `world` / `platform` 等任意库。
+  - 依赖 `mongodump` / `mongorestore` 在宿主机 PATH 中（dev 环境可经 `docker exec ggs_mongodb` 使用容器内工具）。
+  - Makefile 目标（两层）：
+    - 通用（任意库）：
+      - `make backup-db db=game_1 [mongo_uri=...] [out_dir=./backups]` → `./backups/game_1_<timestamp>.bson.gz`
+      - `make restore-db db=game_1 file=... [drop=true]`
+    - game 库便捷封装（server_id → game_<server_id>）：
+      - `make backup-server server_id=1`
+      - `make restore-server server_id=1 file=... [drop=true]`
+  - `drop=true` 会先删集合再恢复，默认仅 upsert。
+- **3.2 单玩家快照**：复用 `dbrepair` 的 `-backup-out` 参数，写回前导出受影响文档为 JSONL，不单独起工具。
+
+冒烟验证（docker ggs_mongodb 容器内）：
+
+- `mongodump --db game_1 --gzip --archive`：成功导出 2163 文档（players 2152 + chatrooms 9 + singletons 2）。
+- `mongorestore --nsInclude game_1.* --gzip --archive --drop`：2163 文档恢复成功，0 失败。
+- `make backup-db db=world` / `make backup-server server_id=2`：命令组装正确，分别导出 `world` / `game_2`。
 
 ### 阶段 4：验证
 
@@ -235,19 +248,24 @@ dbrepair:
 | 集成校验 | `dbrepair -db game_1 -coll players -mode verify` | verify_pass=N |
 | 集成 dry-run | `dbrepair -db game_1 -coll players -mode fix` | dry_run=true, written=0 |
 | chatrooms 扫描 | `dbrepair -db game_1 -coll chatrooms -mode scan` | total=9, unchanged=9 |
+| 备份脚本参数校验 | `scripts/backup.sh`（无参数） | 退出 1，提示必填参数 |
+| 恢复脚本参数校验 | `scripts/restore.sh`（无参数） | 退出 1，提示必填参数 |
+| 整库备份 | `mongodump --db game_1 --gzip --archive`（容器内） | 2163 文档导出成功 |
+| 整库恢复 | `mongorestore --nsInclude game_1.* --gzip --archive --drop` | 2163 文档恢复，0 失败 |
+| Makefile 目标组装 | `make backup-server server_id=1` | 正确组装命令（mongodump 需宿主机安装） |
 
 ---
 
 ## 5. 落地顺序
 
 ```
-阶段0 约定文档
-  → 阶段1 版本化 + 通用抽象 + 在线钩子 + 单测
-  → 阶段2 dbrepair 工具(scan → fix → verify)
-  → 阶段3 备份脚本
+阶段0 约定文档（已完成）
+  → 阶段1 版本化 + 通用抽象 + 在线钩子 + 单测（已完成）
+  → 阶段2 dbrepair 工具(scan → fix → verify)（已完成）
+  → 阶段3 备份脚本（已完成）
 ```
 
-阶段 1 与阶段 2 强耦合（共用 fixFuncs），建议连续交付；阶段 3 可独立并行。
+X-2 全部阶段已交付。阶段 1 与阶段 2 强耦合（共用 fixFuncs），阶段 3 独立。
 
 ## 6. 风险与注意
 
