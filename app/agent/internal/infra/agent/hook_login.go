@@ -130,7 +130,7 @@ func handleLoginReq(a *Agent, p []byte, msg proto.Message) {
 		// 选择节点(按物理服).
 		nodeID, err := pickReadyWorker(hostId, playerId)
 		if err != nil {
-			a.errorFields("pick player worker failed", log.FldUid(tokenInfo.UID), log.FldServerId(serverId), log.FldHostId(hostId), log.FldPlayerId(playerId))
+			a.errorFields("pick player worker failed", log.FldUid(tokenInfo.UID), log.FldServerId(serverId), log.FldHostId(hostId), log.FldPlayerId(playerId), log.FldError(err))
 			a.Stop(pbc2s.DisconnectPush_SystemError)
 			return
 		}
