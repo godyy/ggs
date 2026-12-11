@@ -91,7 +91,6 @@ func init() {
 	flags.String("robot-stage", "", "staged plan, e.g. \"10:30s,50:30s,100:60s\"")
 	flags.String("robot-report-file", "", "report json output path, empty to disable")
 	flags.String("robot-report-csv", "", "report series csv output path, empty to disable")
-	flags.AddParsedFunc(applyFlags)
 }
 
 func applyFlags() {

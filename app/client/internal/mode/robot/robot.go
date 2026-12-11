@@ -25,6 +25,7 @@ import (
 
 func init() {
 	mode.RegisterMode("robot", func() mode.Mode {
+		applyFlags()
 		return &Pool{}
 	})
 }
