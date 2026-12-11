@@ -120,6 +120,11 @@ bench-update-baseline:
 test-integration:
 	go test -tags=integration -count=1 ./app/client/internal/mode/...
 
+# 数据修复工具: 扫描/修复/校验 game_<serverID> 库中需要版本迁移的文档
+# 用法: make dbrepair ARGS="-mongo-uri mongodb://localhost:27017 -db game_1 -coll players -mode scan"
+dbrepair:
+	go run ./internal/tools/dbrepair $(ARGS)
+
 run_game: config_path := ./app/game/configs/dev.toml
 run_game: server_id := 1
 run_game:

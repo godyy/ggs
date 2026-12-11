@@ -59,7 +59,7 @@ internal/
 ├── models/          # 共享业务模型（如登录 token 载荷）
 ├── gdconf/          # 导表生成配置（MongoDB 数据源）
 ├── protocol/        # .proto 源、生成代码、注册表、工具
-├── tools/           # 跨切面生成 / 校验工具（gen_errcode / gen_gdconf / benchcheck 等）
+├── tools/           # 跨切面生成 / 校验工具（gen_errcode / gen_gdconf / benchcheck / dbrepair 等）
 └── utils/           # 共享工具（Gin / HTTP helper、登录锁 key 拼装、gdconf 版本库名拼装）
 ```
 

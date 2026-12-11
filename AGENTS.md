@@ -102,7 +102,8 @@ app/<service>/internal
   - `.proto` 源文件、生成代码、协议注册表、生成工具。
 
 - `internal/tools`
-  - 跨切面生成 / 校验工具（既有 `benchcheck` / `gen_gdconf` / `gen_user_token` / `gen_errcode`）。
+  - 跨切面生成 / 校验工具（`benchcheck` / `gen_gdconf` / `gen_user_token` / `gen_errcode`）。
+  - `dbrepair`：数据修复工具，扫描 / 修复 / 校验 `game_<逻辑服ID>` 库中需要版本迁移的文档。复用模型自身的 `FixVersion()`（不实现第二套迁移逻辑），支持 `scan`（只读报告）/ `fix`（写回，需 `-apply`）/ `verify`（校验 version==Cur）三模式，写回走条件更新（`filter: {_id, version:<旧>}`）避免与在线 Actor 竞争，`-backup-out` 可导出修复前快照。入口 `make dbrepair ARGS="..."`。
   - actor 协议专属工具（`gen_pidlock` / `gen_register`）仍在 `internal/infra/actor/protocol/tools`，不要混放。
 
 - `internal/utils`

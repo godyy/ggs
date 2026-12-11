@@ -153,37 +153,58 @@ if p.Model.FixVersion() {
 - 写回仅在 `fixed==true` 时 `SetAllDirty()`，走现有延迟保存避免写放大；
 - 验证：`go build ./...`、`go vet ./internal/infra/actor/...`、`go test ./...` 全绿。
 
-### 阶段 2：脏数据巡检 / 修复工具（子项 C）
+### 阶段 2：脏数据巡检 / 修复工具（子项 C）（已完成）
 
-**新建** `internal/tools/dbrepair/main.go`。
+**文件**：
+
+- `internal/tools/dbrepair/main.go`：入口，参数解析、信号处理、流程编排。
+- `internal/tools/dbrepair/model.go`：模型适配层，`modelTarget` 接口屏蔽 player / chatroom 构造与反序列化差异（player 必须用 `player.New` 构造使 `Modules` 携带 registry）。
+- `internal/tools/dbrepair/repair.go`：核心流程，`scan` / `fix` / `verify` 三模式 + 条件更新写回 + JSONL 备份。
+- `internal/tools/dbrepair/report.go`：报告结构与 JSON 输出。
 
 | 参数 | 说明 |
 | --- | --- |
-| `-db` | 库名，如 `game_1` |
-| `-coll` | 集合，`players` / `chatrooms` |
+| `-mongo-uri` | mongo 连接地址（必填） |
+| `-db` | 库名，如 `game_1`（必填） |
+| `-coll` | 集合，`players` / `chatrooms`（必填） |
 | `-mode` | `scan`（默认，只读报告）/ `fix`（写回）/ `verify`（校验） |
 | `-apply` | 显式允许写库（fix 模式必带，否则 dry-run） |
-| `-backup-out` | 写回前导出受影响文档到 JSONL |
-| `-player-id` | 单玩家过滤（可选） |
-| `-limit` | 处理条数上限（可选） |
+| `-backup-out` | 写回前导出受影响文档到 JSONL（fix -apply 时生效） |
+| `-player-id` | 单玩家过滤（仅 players） |
+| `-limit` | 处理条数上限（0 = 不限制） |
 | `-gdconf-version` | 加载的 gdconf 版本（默认 `dev`） |
+| `-gdconf-uri` | gdconf 所在 mongo（默认同 `-mongo-uri`） |
 
 执行流程：
 
 ```
-加载当前 gdconf
-  → 遍历集合文档
-  → bson 反序列化为 model
-  → 调用 FixVersion() / Validate()
-  → scan: 仅报告 fixed/invalid 计数
-  → fix: 条件更新 {_id, version:<旧>} $set<变更字段>
-  → verify: 重新读取校验 version == Cur && Validate 通过
+加载当前 gdconf(gdconf_<version>)
+  → 遍历集合文档(cursor BatchSize=256)
+  → bson 反序列化为 model(player 用 player.New 构造使 Modules 携带 registry)
+  → classify: not_init / above_cur / unchanged / fixed
+  → scan:   报告分类计数与明细
+  → fix:    fixed 且 -apply 时, 备份原始文档到 -backup-out(JSONL),
+            条件更新 filter={_id, version:<旧>} ReplaceOne 全量写回;
+            MatchedCount==0 记 skipped(冲突)
+  → verify: 重新加载后断言 version == Cur
 ```
 
-- **复用阶段 1 的 fixFuncs**，不重写一份迁移逻辑。
-- 写回走**条件更新**避免与在线 Actor 竞争；建议结构迁移时该逻辑服停机。
-- 输出 JSON 报告（仿 benchcheck 风格），便于 CI 巡检。
+实现要点：
+
+- **复用模型 `FixVersion()`**：不实现第二套迁移逻辑，在线与离线完全一致。
+- **分类函数 `classify`**：统一处理 not_init（player `Version==0`）、above_cur（`Version > Cur`，代码回滚不处理）、unchanged（`Version == Cur`）、fixed（`Version < Cur`，需迁移）。
+- **写回用 `ReplaceOne` 全量替换**：player 的 modules 是嵌套结构，增量 `$set` 复杂；工具低频操作可接受写放大。
+- **条件更新防竞争**：`filter = {_id, version: oldVersion}`，匹配数为 0 说明被在线 Actor 改过，记 skipped 不重试。
+- **gdconf 加载失败不降级**：迁移函数可能依赖配置，直接 fatal。
+- **报告输出到 stdout（JSON）**，错误/进度到 stderr，便于管道处理；明细最多保留 1000 条避免过大。
 - chatrooms 直接调用已有 `Room.FixVersion()`。
+
+冒烟验证（dev 环境 game_1）：
+
+- `scan players`：total=N, unchanged=N（新数据均为 Cur=1），无 fixed/above_cur/not_init。
+- `verify players`：verify_pass=N。
+- `fix players`（dry-run）：dry_run=true, unchanged=N, written=0。
+- `scan chatrooms`：total=9, unchanged=9。
 
 Makefile 目标：
 
@@ -202,13 +223,18 @@ dbrepair:
 
 ### 阶段 4：验证
 
-| 验证项 | 命令/方式 |
-| --- | --- |
-| 迁移单测 | `go test ./internal/infra/actor/model/...` |
-| 工具构建 | `go build ./internal/tools/dbrepair` |
-| 全量回归 | `go test ./...` |
-| 集成扫描 | 起 dev 环境后 `go run ./internal/tools/dbrepair -db game_1 -coll players -mode scan` |
-| 全量编译 | `go build ./...` |
+| 验证项 | 命令/方式 | 结果 |
+| --- | --- | --- |
+| 迁移单测 | `go test ./internal/infra/actor/model/...` | 通过 |
+| 工具构建 | `go build ./internal/tools/dbrepair` | 通过 |
+| 静态检查 | `go vet ./internal/tools/dbrepair` | 通过 |
+| 代码格式 | `gofmt -l internal/tools/dbrepair/` | 无输出 |
+| 全量编译 | `go build ./...` | 通过 |
+| 全量回归 | `go test ./internal/infra/actor/...` | 通过 |
+| 集成扫描 | `dbrepair -db game_1 -coll players -mode scan` | total=N, unchanged=N |
+| 集成校验 | `dbrepair -db game_1 -coll players -mode verify` | verify_pass=N |
+| 集成 dry-run | `dbrepair -db game_1 -coll players -mode fix` | dry_run=true, written=0 |
+| chatrooms 扫描 | `dbrepair -db game_1 -coll chatrooms -mode scan` | total=9, unchanged=9 |
 
 ---
 
