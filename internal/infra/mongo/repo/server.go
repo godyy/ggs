@@ -57,6 +57,32 @@ func (s *Server) GetAllServers(ctx context.Context) ([]*models.Server, error) {
 	return servers, nil
 }
 
+// ListServers 分页获取服务器列表, 返回当前页数据与总服务器数量.
+func (s *Server) ListServers(ctx context.Context, skip, limit int64) ([]*models.Server, int64, error) {
+	total, err := s.col.CountDocuments(ctx, bson.M{})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	opts := options.Find().
+		SetProjection(bson.M{"_id": 0}).
+		SetSort(bson.D{{Key: "id", Value: 1}}).
+		SetSkip(skip).
+		SetLimit(limit)
+	cursor, err := s.col.Find(ctx, bson.M{}, opts)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var servers []*models.Server
+	cursor.SetBatchSize(100)
+	if err := cursor.All(ctx, &servers); err != nil {
+		return nil, 0, err
+	}
+
+	return servers, total, nil
+}
+
 // GetAllServerIds 获取所有服务器ID列表
 func (s *Server) GetAllServerIds(ctx context.Context) ([]int64, error) {
 	var ids []int64

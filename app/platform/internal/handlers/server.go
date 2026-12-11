@@ -36,6 +36,7 @@ func (s *serverHandler) groupPath() string {
 func (s *serverHandler) setupRoutes(root *gin.RouterGroup, version string) {
 	group := root.Group(s.groupPath())
 	{
+		group.GET("/list", ginutils.WrapHandlerQueryJson(s.handleServerList))
 		group.POST("/create", ginutils.WrapHandlerJsonNone(s.handleServerCreate))
 		group.POST("/set-host", ginutils.WrapHandlerJsonNone(s.handleServerSetHost))
 		group.POST("/migrate-host", ginutils.WrapHandlerJsonJson(s.handleServerMigrateHost))
@@ -67,6 +68,48 @@ func (s *serverHandler) handleServerCreate(c *gin.Context, req *httpproto.Server
 		LeaseId: app.ActorRegistry().MakeLeaseID(),
 	}); err != nil {
 		return err
+	}
+	return nil
+}
+
+// 服务器列表分页默认值.
+const (
+	defaultServerPage     = 1
+	defaultServerPageSize = 20
+	maxServerPageSize     = 100
+)
+
+// handleServerList 分页获取服务器列表.
+func (s *serverHandler) handleServerList(c *gin.Context, req *httpproto.ServerListReq, resp *httpproto.ServerListResp) error {
+	// 规范化分页参数.
+	page, pageSize := req.Page, req.PageSize
+	if page <= 0 {
+		page = defaultServerPage
+	}
+	if pageSize <= 0 {
+		pageSize = defaultServerPageSize
+	}
+	if pageSize > maxServerPageSize {
+		pageSize = maxServerPageSize
+	}
+
+	skip := int64(page-1) * int64(pageSize)
+	servers, total, err := repo.Server.ListServers(c, skip, int64(pageSize))
+	if err != nil {
+		return pkgerrors.WithMessage(err, "list servers")
+	}
+
+	resp.Total = total
+	resp.Page = page
+	resp.PageSize = pageSize
+	resp.Servers = make([]httpproto.ServerInfo, len(servers))
+	for i, server := range servers {
+		resp.Servers[i] = httpproto.ServerInfo{
+			ID:     server.ID,
+			Name:   server.Name,
+			NodeId: server.NodeId,
+			HostId: server.HostId,
+		}
 	}
 	return nil
 }

@@ -5,6 +5,28 @@ type ServerCreateReq struct {
 	Name string `json:"name"` // 服务器名称
 }
 
+// ServerInfo 服务器信息.
+type ServerInfo struct {
+	ID     int64  `json:"id"`      // 服务器ID(逻辑服)
+	Name   string `json:"name"`    // 服务器名称
+	NodeId string `json:"node_id"` // 服务器所在节点ID
+	HostId int64  `json:"host_id"` // 物理服ID
+}
+
+// ServerListReq 分页获取服务器列表请求.
+type ServerListReq struct {
+	Page     int32 `form:"page"`      // 页码, 从1开始
+	PageSize int32 `form:"page_size"` // 每页数量
+}
+
+// ServerListResp 分页获取服务器列表响应.
+type ServerListResp struct {
+	Total    int64        `json:"total"`     // 服务器总数
+	Page     int32        `json:"page"`      // 当前页码
+	PageSize int32        `json:"page_size"` // 每页数量
+	Servers  []ServerInfo `json:"servers"`   // 当前页服务器列表
+}
+
 type ServerSetHostReq struct {
 	ID     int64 `json:"id"`      // 逻辑服ID
 	HostId int64 `json:"host_id"` // 物理服ID
