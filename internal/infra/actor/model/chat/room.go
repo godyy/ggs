@@ -14,16 +14,16 @@ const (
 
 // Room Room 数据模型.
 type Room struct {
-	ID           int64            `bson:"_id"`            // 房间ID.
-	Type         int32            `bson:"type"`           // 房间类型.
-	OwnerID      int64            `bson:"owner_id"`       // 房间所有者ID.
-	CreatedAt    int64            `bson:"created_at"`     // 房间创建时间.
-	LastActiveAt int64            `bson:"last_active_at"` // 房间最后活跃时间.
-	Name         string           `bson:"name"`           // 房间名称.
-	Members      []*RoomMember    `bson:"members"`        // 房间成员.
-	MsgIDIncr    int64            `bson:"msg_id_incr"`    // 消息ID递增.
-	Histories    []*MessageRecord `bson:"histories"`      // 房间消息记录.
-	model.Versioned               `bson:",inline"`         // 数据结构版本号, 用于升级迁移.
+	ID              int64            `bson:"_id"`            // 房间ID.
+	Type            int32            `bson:"type"`           // 房间类型.
+	OwnerID         int64            `bson:"owner_id"`       // 房间所有者ID.
+	CreatedAt       int64            `bson:"created_at"`     // 房间创建时间.
+	LastActiveAt    int64            `bson:"last_active_at"` // 房间最后活跃时间.
+	Name            string           `bson:"name"`           // 房间名称.
+	Members         []*RoomMember    `bson:"members"`        // 房间成员.
+	MsgIDIncr       int64            `bson:"msg_id_incr"`    // 消息ID递增.
+	Histories       []*MessageRecord `bson:"histories"`      // 房间消息记录.
+	model.Versioned `bson:",inline"` // 数据结构版本号, 用于升级迁移.
 }
 
 func NewRoom(id int64, typ int32, nowTs int64) *Room {

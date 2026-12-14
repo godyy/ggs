@@ -25,8 +25,8 @@ func (ec ErrCode) Msg() string {
 
 // 错误码
 const (
-	ErrCodeOK            = ErrCode(0) // OK
-	ErrCodeInternalError = ErrCode(1) // 服务器内部错误
+	ErrCodeOK              = ErrCode(0) // OK
+	ErrCodeInternalError   = ErrCode(1) // 服务器内部错误
 	ErrCodeTooManyRequests = ErrCode(2) // 请求过于频繁
 )
 
