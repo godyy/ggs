@@ -2,8 +2,9 @@
 Port = 8080
 
 # HTTP 限流配置(按 IP 维度)
+# dev/CI 环境测试流量同源(均来自 localhost), 关闭限流以免拦截集成测试/压测; 生产环境应开启.
 [RateLimit]
-Enable = true
+Enable = false
 Rate = 10.0   # 每秒允许的请求数
 Burst = 20    # 突发大小
 

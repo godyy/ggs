@@ -19,7 +19,7 @@ EnableJtiReplayProtection = true  # 登录令牌 jti 防重放, 同一 token 只
 # 连接配置
 [Conn]
 MaxConnections = 10000    # 全局最大连接数, <=0 表示不限制
-MaxConnsPerIP = 50        # 单 IP 最大连接数, <=0 表示不限制
+MaxConnsPerIP = 1000      # 单 IP 最大连接数, <=0 表示不限制; dev/CI 环境压测同源连接数较多, 放宽以免被拒
 
 # 单连接消息频率限制(令牌桶)
 [MsgRateLimit]
