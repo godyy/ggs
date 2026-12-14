@@ -268,6 +268,8 @@ NodeID   = category/nodeName
 - `consts` 分两层，按作用域放置，不要混放：
   - **仓库全局通用**：`internal/base/consts`（跨服务共享的结构 / 基础设施常量）；
   - **各 app 内部共享**：`app/<service>/internal/base/consts`（仅该服务使用的常量）。
+- 每个 `consts` 包内**按领域分文件组织**，同一领域的常量聚合到同一文件，严禁把所有常量堆进单个 `consts.go`。领域示例：`timeout.go`（通用时长）/ `net.go`（网络连接）/ `actor.go`（Actor 运行时）/ `cluster.go`（集群节点）/ `world.go`（世界服务）/ `gdconf.go`（导表）/ `auth.go`（登录 / 令牌）/ `version.go`（版本 / 协议）。
+- 领域文件只依据「作用域一致 + 语义内聚」划分，不为少量常量额外拆文件；新增常量按其领域归入既有文件，无匹配领域时再新建领域文件。
 
 ### 3.9 数据模型版本迁移
 
@@ -827,6 +829,7 @@ make bench-verify          # 校验结果是否满足阈值, 并与基线做回�
 - 新增 / 修改 Actor handler 是否避免自行 `recover`（panic 已由 handler 层统一兜底并上报）？
 - 新增启动 / 停机逻辑是否经 `ggskit/infra/app` 编排，且停机遵循「先摘流 → 停 actor → 停存储」？
 - `consts` 包是否只含常量定义（无任何方法 / 函数），基于常量的派生方法是否放在对应 `utils` 库？
+- `consts` 包内是否按领域分文件组织（未把所有常量堆进单个 `consts.go`），新增常量是否归入对应领域文件？
 - 常量归属是否正确：可配置更改的放配置表（`gdconf.Global()`），全局固定不变的才放 `consts`（见 §3.8）？
 - 若改动涉及持久化数据模型结构：是否嵌入 `model.Versioned`（而非自有 `Version` 字段）？是否通过 `model.FixPlan` + `model.ApplyFixes` 实现迁移（不自行写 for 循环）？fix 函数是否幂等、空跑返回 false、不依赖外部 IO？
 - Actor `OnStart` 是否在加载模型后调用 `FixVersion()`，且仅在返回 true 时 `SetAllDirty()`（见 §3.9）？
